@@ -7,6 +7,6 @@ Comment[pt_BR]=Timer Pomodoro bonito e customizável
 Exec=pomolotl
 Icon=pomolotl
 Terminal=false
-Categories=Utility;Office;
+Categories=Utility;Clock;
 Keywords=pomodoro;timer;focus;foco;
 StartupWMClass=pomolotl

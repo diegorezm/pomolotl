@@ -1,4 +1,4 @@
-# Builds Linux packages and publishes them as a GitHub Release.
+# Builds installers for Windows and Linux and publishes them as a GitHub Release.
 #
 # Release:  bump `version` in Cargo.toml, commit, then
 #             git tag v0.2.0 && git push origin v0.2.0
@@ -21,6 +21,74 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      # Code signing turns on once the SignPath variable/secret exist (see AGENTS.md).
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "release-windows"
+          cache-on-failure: true
+      - run: cargo build --release --locked
+      # Sign pomolotl.exe first (it goes inside the installer), then the installer.
+      - name: Upload unsigned exe
+        id: unsigned-exe
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exe
+          path: target/release/pomolotl.exe
+      - name: Sign exe (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: pomolotl
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: target/release
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc /Qp "/DAppVersion=$version" packaging\windows\pomolotl.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload unsigned installer
+        id: unsigned-installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: dist/pomolotl-setup.exe
+      - name: Sign installer (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: pomolotl
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path target\release\pomolotl.exe, LICENSE, README.md -DestinationPath dist\pomolotl-windows-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-windows
+          path: dist/*
+
   linux:
     strategy:
       matrix:
@@ -33,7 +101,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev
+        with:
+          shared-key: "release-linux-${{ matrix.deb }}"
+          cache-on-failure: true
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgl1-mesa-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deb
@@ -45,10 +116,30 @@ jobs:
           mkdir -p pkg/pomolotl
           cp target/release/pomolotl packaging/linux/pomolotl.desktop assets/icon.png LICENSE README.md pkg/pomolotl/
           tar -C pkg -czf dist/pomolotl-linux-${{ matrix.tar }}.tar.gz pomolotl
+      - name: Cache appimagetool
+        if: matrix.tar == 'x86_64'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/appimagetool
+          key: appimagetool-x86_64-v1
       - name: AppImage (x86_64)
         if: matrix.tar == 'x86_64'
         run: |
-          appdir=AppDir
+          cache="$HOME/.cache/appimagetool"
+          mkdir -p "$cache"
+          tool="$cache/appimagetool-x86_64.AppImage"
+          runtime="$cache/runtime-x86_64"
+          if [ ! -x "$tool" ]; then
+            curl -fsSL -o "$tool" \
+              https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+            chmod +x "$tool"
+          fi
+          if [ ! -f "$runtime" ]; then
+            curl -fsSL -o "$runtime" \
+              https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+          fi
+
+          appdir=$(realpath -m AppDir)
           mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/512x512/apps"
           cp target/release/pomolotl "$appdir/usr/bin/pomolotl"
           chmod 755 "$appdir/usr/bin/pomolotl"
@@ -63,11 +154,18 @@ jobs:
           exec "$HERE/usr/bin/pomolotl" "$@"
           EOF
           chmod 755 "$appdir/AppRun"
-          curl -fsSL -o appimagetool.AppImage \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x appimagetool.AppImage
-          ARCH=x86_64 ./appimagetool.AppImage --appimage-extract-and-run --no-appstream \
-            "$appdir" dist/pomolotl-linux-x86_64.AppImage
+
+          # Run inside dist/ so the generated .zsync file lands right next to the AppImage.
+          (
+            cd dist
+            ARCH=x86_64 "$tool" \
+              --appimage-extract-and-run \
+              --no-appstream \
+              --runtime-file "$runtime" \
+              -u "gh-releases-zsync|diegorezm|pomolotl|latest|pomolotl-linux-x86_64.AppImage.zsync" \
+              "$appdir" \
+              pomolotl-linux-x86_64.AppImage
+          )
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-linux-${{ matrix.deb }}
@@ -76,6 +174,23 @@ jobs:
   # Smoke tests: install each package on a fresh runner and run a real
   # 1-minute pomodoro (packaging/smoke/). Screenshots + logs are uploaded as
   # "smoke-*" artifacts. Nothing is published unless they all pass.
+  smoke-windows:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg-windows
+          path: dist
+      - run: packaging/smoke/smoke-windows.ps1 dist/pomolotl-setup.exe smoke
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-windows
+          path: smoke
+
   smoke-linux:
     needs: linux
     strategy:
@@ -93,7 +208,7 @@ jobs:
           name: pkg-linux-${{ matrix.arch }}
           path: dist
       # Installing the .deb with apt proves its declared dependencies resolve.
-      - run: sudo apt-get update && sudo apt-get install -y ./dist/pomolotl-linux-${{ matrix.arch }}.deb xvfb dunst imagemagick libgl1-mesa-dri
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ./dist/pomolotl-linux-${{ matrix.arch }}.deb xvfb dunst imagemagick libgl1-mesa-dri
       - run: dbus-run-session -- bash packaging/smoke/smoke-linux.sh smoke
       - uses: actions/upload-artifact@v4
         if: always()
@@ -103,10 +218,10 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, smoke-linux]
+    needs: [windows, linux, smoke-windows, smoke-linux]
     runs-on: ubuntu-latest
     steps:
-      # Only the packages (pkg-*): not the smoke screenshots.
+      # Only the packages (pkg-*): not the unsigned intermediates or smoke screenshots.
       - uses: actions/download-artifact@v4
         with:
           pattern: pkg-*

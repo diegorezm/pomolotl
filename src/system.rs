@@ -164,12 +164,40 @@ pub fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     cmd.spawn().map(|_| ())
 }
 
+/// Resolve the executable path to register for autostart.
+/// Inside a Linux AppImage, `current_exe()` points to the ephemeral FUSE mount
+/// (`/tmp/.mount_.../usr/bin/pomolotl`), while `$APPIMAGE` holds the real file.
+fn autostart_exe() -> Result<std::path::PathBuf, String> {
+    #[cfg(target_os = "linux")]
+    let appimage = std::env::var_os("APPIMAGE");
+    #[cfg(not(target_os = "linux"))]
+    let appimage = None;
+
+    resolve_autostart_exe(appimage, || {
+        std::env::current_exe().map_err(|e| e.to_string())
+    })
+}
+
+fn resolve_autostart_exe<F>(
+    appimage: Option<std::ffi::OsString>,
+    current_exe: F,
+) -> Result<std::path::PathBuf, String>
+where
+    F: FnOnce() -> Result<std::path::PathBuf, String>,
+{
+    if let Some(path) = appimage.filter(|v| !v.is_empty()) {
+        return Ok(std::path::PathBuf::from(path));
+    }
+    current_exe()
+}
+
 /// Register or unregister pomolotl to start (hidden, in the tray) on login.
 pub fn set_autostart(enabled: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = autostart_exe()?;
+    let app_path = format_autostart_path(&exe);
     let launcher = auto_launch::AutoLaunchBuilder::new()
         .set_app_name("pomolotl")
-        .set_app_path(&exe.to_string_lossy())
+        .set_app_path(&app_path)
         .set_args(&["--hidden"])
         .build()
         .map_err(|e| e.to_string())?;
@@ -181,8 +209,62 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
     result.map_err(|e| e.to_string())
 }
 
+/// `auto-launch` writes `Exec={app_path} --hidden` verbatim into the XDG
+/// `.desktop` file on Linux, so quote paths containing whitespace per the
+/// Desktop Entry spec (common when users keep an `.AppImage` in a custom dir).
+fn format_autostart_path(exe: &std::path::Path) -> String {
+    let raw = exe.to_string_lossy();
+    #[cfg(target_os = "linux")]
+    if raw.chars().any(char::is_whitespace) {
+        let escaped = raw.replace('\\', "\\\\").replace('"', "\\\"");
+        return format!("\"{escaped}\"");
+    }
+    raw.into_owned()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    #[test]
+    fn autostart_prefers_appimage_path() {
+        let path = super::resolve_autostart_exe(
+            Some(OsString::from("/home/user/Pomolotl.AppImage")),
+            || Ok(PathBuf::from("/tmp/.mount_pomolo/usr/bin/pomolotl")),
+        )
+        .unwrap();
+        assert_eq!(path, PathBuf::from("/home/user/Pomolotl.AppImage"));
+    }
+
+    #[test]
+    fn autostart_falls_back_when_appimage_unset_or_empty() {
+        let fallback = PathBuf::from("/usr/bin/pomolotl");
+        assert_eq!(
+            super::resolve_autostart_exe(None, || Ok(fallback.clone())).unwrap(),
+            fallback
+        );
+        assert_eq!(
+            super::resolve_autostart_exe(Some(OsString::new()), || Ok(fallback.clone())).unwrap(),
+            fallback
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn autostart_quotes_paths_with_spaces_on_linux() {
+        assert_eq!(
+            super::format_autostart_path(std::path::Path::new(
+                "/home/u/Applications/pomolotl.AppImage"
+            )),
+            "/home/u/Applications/pomolotl.AppImage"
+        );
+        assert_eq!(
+            super::format_autostart_path(std::path::Path::new("/home/u/My Apps/pomolotl.AppImage")),
+            "\"/home/u/My Apps/pomolotl.AppImage\""
+        );
+    }
+
     /// Touches the real OS autostart entry, so it only runs on demand:
     /// `cargo test -- --ignored autostart`
     #[test]
