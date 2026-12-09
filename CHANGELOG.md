@@ -3,6 +3,19 @@
 All notable changes to Pomolotl. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-09
+
+### Fixed
+- **Wayland close-to-tray & `--hidden`:** `winit` cannot hide an open window on Wayland
+  (`set_visible(false)` is a no-op), which prevented closing Pomolotl when `close_to_tray = true`.
+  On Wayland, hiding to the tray or starting hidden now switches in-place (`exec`) to a lightweight
+  headless tray daemon (no OpenGL, 0% CPU while paused) and switches back cleanly when reopened.
+
+### Changed
+- Distinct Wayland `app_id`s per window (`pomolotl`, `pomolotl-mini`, `pomolotl-settings`) and
+  `"Pomolotl · Mini"` title so compositors like Niri, Hyprland and Sway can apply separate window
+  rules to each window.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
@@ -86,6 +99,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 First public release: cozy layout with the axolotl, classic ring layout, 8 themes + custom themes as
 TOML files, system tray, notifications, single instance, start with the system.
 
+[1.1.1]: https://github.com/diegorezm/pomolotl/releases/tag/v1.1.1
 [1.1.0]: https://github.com/diegorezm/pomolotl/releases/tag/v1.1.0
 [1.0.0]: https://github.com/diegorezm/pomolotl/releases/tag/v1.0.0
 [0.1.0]: https://github.com/diegorezm/pomolotl/releases/tag/v0.1.0

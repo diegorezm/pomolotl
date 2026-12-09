@@ -5,6 +5,8 @@ mod app;
 mod character;
 mod command;
 mod config;
+#[cfg(target_os = "linux")]
+mod daemon;
 #[cfg(test)]
 mod docs;
 mod hooks;
@@ -51,7 +53,8 @@ fn main() -> eframe::Result {
         }
         instance::CliAction::Send(verb) => verb,
     };
-    let listener = match instance::acquire(&request) {
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut listener = match instance::acquire(&request) {
         Instance::Primary(listener) => Some(listener),
         Instance::AlreadyRunning => return Ok(()),
         Instance::Unknown => None,
@@ -69,9 +72,36 @@ fn main() -> eframe::Result {
     let (config, config_error) = config::Config::load();
     i18n::set(config.appearance.language);
     system::init();
+
+    let daemon_flag = std::env::args().any(|a| a == "--daemon");
+    let resume_running = std::env::args().any(|a| a == "--resume-running");
+    let explicit_open =
+        std::env::args().any(|a| matches!(a.as_str(), "--show" | "--settings" | "--mini"));
     // `--hidden` is what the autostart entry passes.
-    let start_hidden = config.behavior.tray
-        && (config.behavior.start_hidden || std::env::args().any(|a| a == "--hidden"));
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut start_hidden = config.behavior.tray
+        && !explicit_open
+        && (daemon_flag
+            || config.behavior.start_hidden
+            || std::env::args().any(|a| a == "--hidden"));
+
+    // On Wayland, winit cannot hide an open window (`set_visible(false)` is a
+    // no-op). Run the headless tray daemon instead until the user opens a window.
+    #[cfg(target_os = "linux")]
+    if start_hidden && (daemon_flag || system::is_wayland()) {
+        match daemon::run(
+            config.clone(),
+            &mut listener,
+            initial_command.clone(),
+            resume_running,
+        ) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                eprintln!("pomolotl: tray unavailable ({e}), opening window");
+                start_hidden = false;
+            }
+        }
+    }
 
     let icon = std::sync::Arc::new(window_icon());
     let viewport = egui::ViewportBuilder::default()
@@ -90,6 +120,7 @@ fn main() -> eframe::Result {
         config,
         listener,
         start_hidden,
+        resume_running,
         config_error,
         initial_command,
         icon,
@@ -123,6 +154,7 @@ struct Startup {
     config: config::Config,
     listener: Option<TcpListener>,
     start_hidden: bool,
+    resume_running: bool,
     config_error: Option<String>,
     initial_command: Option<command::Command>,
     icon: std::sync::Arc<egui::IconData>,
@@ -152,6 +184,7 @@ fn run(
                 s.config,
                 s.listener,
                 s.start_hidden,
+                s.resume_running,
                 s.config_error,
                 s.initial_command,
                 s.icon,

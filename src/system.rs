@@ -5,6 +5,22 @@
 #[cfg(windows)]
 const APP_ID: &str = "pomolotl.timer";
 
+/// True when running on a native Wayland session (where winit cannot hide an
+/// existing window via `set_visible(false)`).
+pub fn is_wayland() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        let forced_x11 =
+            std::env::var("WINIT_UNIX_BACKEND").is_ok_and(|b| b.eq_ignore_ascii_case("x11"));
+        has_wayland && !forced_x11
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// One-time OS setup at startup. Failures are non-fatal.
 pub fn init() {
     #[cfg(windows)]

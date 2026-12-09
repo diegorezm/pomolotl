@@ -82,11 +82,13 @@ pub struct PomolotlApp {
 
 impl PomolotlApp {
     /// `listener` is the single-instance socket, if we own it.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         config: Config,
         listener: Option<TcpListener>,
         start_hidden: bool,
+        resume_running: bool,
         config_error: Option<String>,
         initial_command: Option<Command>,
         icon: Arc<egui::IconData>,
@@ -97,9 +99,9 @@ impl PomolotlApp {
         if let Some(cmd) = initial_command {
             let _ = commands.0.send(cmd);
         }
-        // Pick up where the last run left off (same day only), paused.
+        // Pick up where the last run left off (same day only).
         let app_state = State::load();
-        let timer = match app_state.todays_session() {
+        let mut timer = match app_state.todays_session() {
             Some(s) => Timer::restore(
                 s.phase,
                 Duration::from_secs(s.elapsed_secs),
@@ -109,6 +111,9 @@ impl PomolotlApp {
             None => Timer::new(&config.timer),
         };
         let now = Instant::now();
+        if resume_running {
+            timer.start(now);
+        }
         let sessions_today = app_state.totals(state::today()).today.sessions;
         let status_hub = StatusHub::new(Status::from_timer(
             &timer,
@@ -474,6 +479,23 @@ impl PomolotlApp {
         }
     }
 
+    fn hide_to_tray(&mut self, ctx: &egui::Context, now: Instant) {
+        self.apply_autostart();
+        self.save();
+        self.save_state(now);
+        #[cfg(target_os = "linux")]
+        if system::is_wayland() {
+            let running = self.timer.is_running();
+            self.tray = None;
+            if let Err(e) = crate::daemon::enter_daemon(running) {
+                eprintln!("pomolotl: failed to enter tray daemon: {e}");
+                self.quit();
+            }
+            return;
+        }
+        self.set_window_visible(ctx, false);
+    }
+
     fn set_window_visible(&mut self, ctx: &egui::Context, visible: bool) {
         self.window_visible = visible;
         self.trim_memory_at = (!visible).then(|| Instant::now() + TRIM_MEMORY_DELAY);
@@ -488,7 +510,14 @@ impl PomolotlApp {
         while let Ok(cmd) = self.commands.1.try_recv() {
             match cmd {
                 Command::ShowWindow => self.set_window_visible(ctx, true),
-                Command::ToggleWindow => self.set_window_visible(ctx, !self.window_visible),
+                Command::ToggleWindow => {
+                    if self.window_visible && self.tray.is_some() {
+                        self.remember_window_size(ctx);
+                        self.hide_to_tray(ctx, now);
+                    } else {
+                        self.set_window_visible(ctx, true);
+                    }
+                }
                 Command::ToggleTimer => {
                     self.apply_timer_action(ctx, timer_view::Action::Toggle, now)
                 }
@@ -812,7 +841,7 @@ impl PomolotlApp {
     fn settings_window(&mut self, ctx: &egui::Context, theme: &Theme) {
         let builder = ViewportBuilder::default()
             .with_title(format!("Pomolotl · {}", tr().settings))
-            .with_app_id("pomolotl")
+            .with_app_id("pomolotl-settings")
             .with_icon(self.icon.clone())
             .with_inner_size([900.0, 680.0])
             .with_min_inner_size([680.0, 460.0]);
@@ -868,8 +897,8 @@ impl PomolotlApp {
             }
         };
         let builder = ViewportBuilder::default()
-            .with_title("Pomolotl")
-            .with_app_id("pomolotl")
+            .with_title("Pomolotl · Mini")
+            .with_app_id("pomolotl-mini")
             .with_icon(self.icon.clone())
             .with_decorations(false)
             .with_resizable(true)
@@ -995,9 +1024,7 @@ impl eframe::App for PomolotlApp {
             self.remember_window_size(&ctx);
             if self.tray.is_some() && self.config.behavior.close_to_tray {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                self.save();
-                self.save_state(now);
-                self.set_window_visible(&ctx, false);
+                self.hide_to_tray(&ctx, now);
             } else {
                 self.quit();
             }

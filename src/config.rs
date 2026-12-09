@@ -7,6 +7,7 @@
 //! old config files: missing keys just fall back to `Default`.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, SystemTime};
 
@@ -425,6 +426,10 @@ impl Config {
     /// changes, and `Command::ReloadFiles` when the user's themes/characters
     /// folders do. A few `stat`s per second, no extra dependencies.
     pub fn watch(ctx: egui::Context, tx: Sender<Command>) {
+        Self::watch_with_wake(Arc::new(move || ctx.request_repaint()), tx);
+    }
+
+    pub fn watch_with_wake(wake: Arc<dyn Fn() + Send + Sync>, tx: Sender<Command>) {
         std::thread::spawn(move || {
             let mut last = Self::modified();
             let mut last_files = user_files();
@@ -445,7 +450,7 @@ impl Config {
                     if tx.send(command).is_err() {
                         return;
                     }
-                    ctx.request_repaint();
+                    wake();
                 }
             }
         });

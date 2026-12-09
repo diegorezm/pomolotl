@@ -405,6 +405,15 @@ fn read_verb(stream: &mut TcpStream) -> Option<String> {
 
 /// Answer requests from later launches on a background thread.
 pub fn listen(listener: TcpListener, ctx: egui::Context, tx: Sender<Command>, hub: StatusHub) {
+    listen_with_wake(listener, Arc::new(move || ctx.request_repaint()), tx, hub);
+}
+
+pub fn listen_with_wake(
+    listener: TcpListener,
+    wake: Arc<dyn Fn() + Send + Sync>,
+    tx: Sender<Command>,
+    hub: StatusHub,
+) {
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
             let Some(verb) = read_verb(&mut stream) else {
@@ -425,7 +434,7 @@ pub fn listen(listener: TcpListener, ctx: egui::Context, tx: Sender<Command>, hu
                     if let Some(cmd) = command_for(other) {
                         let _ = stream.write_all(ACK);
                         let _ = tx.send(cmd);
-                        ctx.request_repaint();
+                        wake();
                     }
                 }
             }

@@ -1,6 +1,7 @@
 //! System tray icon with a live progress ring and a small menu.
 
 use std::f32::consts::TAU;
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use egui::Color32;
@@ -34,6 +35,14 @@ pub struct Tray {
 
 impl Tray {
     pub fn new(ctx: &egui::Context, tx: Sender<Command>) -> Result<Self, String> {
+        let ctx = ctx.clone();
+        Self::new_with_wake(Arc::new(move || ctx.request_repaint()), tx)
+    }
+
+    pub fn new_with_wake(
+        wake: Arc<dyn Fn() + Send + Sync>,
+        tx: Sender<Command>,
+    ) -> Result<Self, String> {
         // Labels are set by `update`; recreate the tray to change language.
         let t = tr();
         let show_item = MenuItem::with_id("show", t.tray_show, true, None);
@@ -61,7 +70,7 @@ impl Tray {
             .build()
             .map_err(|e| e.to_string())?;
 
-        let (menu_tx, menu_ctx) = (tx.clone(), ctx.clone());
+        let (menu_tx, menu_wake) = (tx.clone(), Arc::clone(&wake));
         MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
             let cmd = match e.id.0.as_str() {
                 "show" => Command::ToggleWindow,
@@ -74,10 +83,9 @@ impl Tray {
                 _ => return,
             };
             let _ = menu_tx.send(cmd);
-            menu_ctx.request_repaint();
+            menu_wake();
         }));
 
-        let tray_ctx = ctx.clone();
         TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -86,7 +94,7 @@ impl Tray {
             } = e
             {
                 let _ = tx.send(Command::ToggleWindow);
-                tray_ctx.request_repaint();
+                wake();
             }
         }));
 
