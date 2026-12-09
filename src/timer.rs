@@ -17,6 +17,14 @@ pub enum Phase {
 
 impl Phase {
     pub const ALL: [Phase; 3] = [Phase::Focus, Phase::ShortBreak, Phase::LongBreak];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Phase::Focus => "focus",
+            Phase::ShortBreak => "short_break",
+            Phase::LongBreak => "long_break",
+        }
+    }
 }
 
 /// Emitted by [`Timer::tick`] when a phase runs out.
@@ -110,14 +118,6 @@ impl Timer {
     pub fn pause(&mut self, now: Instant) {
         if let Some(t) = self.started_at.take() {
             self.banked += now.saturating_duration_since(t);
-        }
-    }
-
-    pub fn toggle(&mut self, now: Instant) {
-        if self.is_running() {
-            self.pause(now);
-        } else {
-            self.start(now);
         }
     }
 

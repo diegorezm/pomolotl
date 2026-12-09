@@ -36,6 +36,7 @@ pub struct Config {
     pub window: Window,
     pub mini: Mini,
     pub keys: Keys,
+    pub hooks: Hooks,
     /// Used when `appearance.theme = "custom"`.
     pub custom_theme: Theme,
 }
@@ -312,6 +313,20 @@ impl Keys {
             .or_else(|| Key::from_name(default))
             .unwrap_or(Key::Space)
     }
+}
+
+/// Shell commands run on timer events. Empty = disabled.
+/// Each command receives `POMOLOTL_EVENT`, `POMOLOTL_PHASE`, `POMOLOTL_NEXT_PHASE`,
+/// `POMOLOTL_SESSIONS` and `POMOLOTL_DURATION` in its environment.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Hooks {
+    pub on_focus_start: String,
+    pub on_focus_end: String,
+    pub on_break_start: String,
+    pub on_break_end: String,
+    pub on_pause: String,
+    pub on_resume: String,
 }
 
 /// Every file in the user's themes/ and characters/<id>/ folders with its

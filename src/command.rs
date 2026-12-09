@@ -3,13 +3,19 @@
 //! through an `mpsc` channel and call `ctx.request_repaint()` so `App::logic`
 //! wakes up and applies them.
 
+use crate::timer::Phase;
+use crate::updates::{UpdateInfo, UpdateResult};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     ShowWindow,
     ToggleWindow,
     ToggleTimer,
+    Start,
+    Pause,
     Skip,
     Reset,
+    SwitchTo(Phase),
     /// Show / hide the floating timer.
     ToggleMini,
     OpenSettings,
@@ -18,6 +24,10 @@ pub enum Command {
     ReloadConfig,
     /// Something in the user's themes/ or characters/ folder changed.
     ReloadFiles,
-    /// A newer release exists (version without the `v`).
-    UpdateAvailable(String),
+    /// A newer release exists.
+    UpdateAvailable(UpdateInfo),
+    /// Manual "Check for updates" finished.
+    UpdateCheckFinished(Result<Option<UpdateInfo>, String>),
+    /// In-app update download/install finished.
+    UpdateInstalled(UpdateResult),
 }

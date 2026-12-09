@@ -21,6 +21,7 @@ use crate::i18n::{Language, fill, tr};
 use crate::sound::SoundKind;
 use crate::state::{Totals, format_minutes};
 use crate::theme::{self, Theme, Themes, mix};
+use crate::updates::UpdateInfo;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -37,8 +38,20 @@ pub enum Action {
         focus: bool,
     },
     OpenUpdatePage,
+    InstallUpdate,
+    CheckUpdatesNow,
     /// Put the floating timer back in its default corner.
     MiniToCorner,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum UpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    Downloading,
+    UpToDate,
+    Failed(String),
 }
 
 /// The pages listed in the sidebar.
@@ -107,7 +120,9 @@ pub struct State {
     /// Rasterized previews for the character picker, by character id.
     pub thumbnails: HashMap<String, CharacterImage>,
     /// Newer version found by the update checker.
-    pub update: Option<String>,
+    pub update: Option<UpdateInfo>,
+    /// Status of manual update checks and in-app update downloads.
+    pub update_status: UpdateStatus,
 }
 
 impl Default for State {
@@ -122,6 +137,7 @@ impl Default for State {
             config_error: None,
             thumbnails: HashMap::new(),
             update: None,
+            update_status: UpdateStatus::Idle,
         }
     }
 }
@@ -224,7 +240,7 @@ fn pages(ui: &mut Ui, config: &mut Config, cx: &mut Ctx, theme: &Theme) -> Optio
             Section::Mini => mini_page(ui, &mut form, config),
             Section::Appearance => appearance_page(ui, &mut form, config, cx),
             Section::Theme => theme_page(ui, &mut form, config, cx),
-            Section::Behavior => behavior_page(ui, &mut form, config),
+            Section::Behavior => behavior_page(ui, &mut form, config, cx),
             Section::Tray => tray_page(ui, &mut form, config, cx),
             Section::Stats => stats_page(ui, &mut form, cx),
             Section::ConfigFile => config_page(ui, &mut form),
@@ -475,18 +491,47 @@ fn banners(ui: &mut Ui, state: &State, theme: &Theme) -> Option<Action> {
             });
         ui.add_space(18.0);
     }
-    if let Some(version) = &state.update {
-        let text = fill(t.update_badge, &[("version", version)]);
-        if ui
-            .add(
+    if let Some(info) = &state.update {
+        let downloading = state.update_status == UpdateStatus::Downloading;
+        let can_install = info.can_install();
+        let template = if downloading {
+            t.updating_badge
+        } else if can_install {
+            t.update_badge_install
+        } else {
+            t.update_badge
+        };
+        let text = fill(template, &[("version", &info.version)]);
+        let clicked = ui
+            .add_enabled(
+                !downloading,
                 egui::Button::new(RichText::new(text).color(theme.background))
                     .fill(theme.short_break),
             )
             .on_hover_cursor(CursorIcon::PointingHand)
-            .clicked()
-        {
-            action = Some(Action::OpenUpdatePage);
+            .clicked();
+        if clicked {
+            action = Some(if can_install {
+                Action::InstallUpdate
+            } else {
+                Action::OpenUpdatePage
+            });
         }
+        ui.add_space(18.0);
+    }
+    if let UpdateStatus::Failed(err) = &state.update_status {
+        egui::Frame::new()
+            .fill(mix(theme.surface, theme.focus, 0.12))
+            .stroke(Stroke::new(1.0, mix(theme.surface, theme.focus, 0.5)))
+            .corner_radius(CornerRadius::same(12))
+            .inner_margin(Margin::same(14))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(fill(t.update_failed, &[("e", err)])).color(theme.focus));
+                if ui.button(t.open_releases).clicked() {
+                    action = Some(Action::OpenUpdatePage);
+                }
+            });
         ui.add_space(18.0);
     }
     action
@@ -1094,8 +1139,9 @@ fn theme_page(ui: &mut Ui, f: &mut Form, config: &mut Config, cx: &mut Ctx) -> O
     action
 }
 
-fn behavior_page(ui: &mut Ui, f: &mut Form, config: &mut Config) -> Option<Action> {
+fn behavior_page(ui: &mut Ui, f: &mut Form, config: &mut Config, cx: &mut Ctx) -> Option<Action> {
     let t = tr();
+    let mut action = None;
     let b = &mut config.behavior;
     f.group(ui, t.grp_phase_end, |ui, f| {
         f.toggle(ui, t.system_notification, "", &mut b.system_notification);
@@ -1111,6 +1157,7 @@ fn behavior_page(ui: &mut Ui, f: &mut Form, config: &mut Config) -> Option<Actio
             &mut b.time_in_title,
         );
     });
+    let update_status = cx.state.update_status.clone();
     f.group(ui, t.grp_updates, |ui, f| {
         f.toggle(
             ui,
@@ -1118,8 +1165,26 @@ fn behavior_page(ui: &mut Ui, f: &mut Form, config: &mut Config) -> Option<Actio
             t.check_updates_hint,
             &mut b.check_updates,
         );
+        let status_hint = match &update_status {
+            UpdateStatus::UpToDate => t.up_to_date.to_owned(),
+            _ => concat!("v", env!("CARGO_PKG_VERSION")).to_owned(),
+        };
+        let busy = matches!(
+            update_status,
+            UpdateStatus::Checking | UpdateStatus::Downloading
+        );
+        let label = if update_status == UpdateStatus::Checking {
+            t.checking_updates
+        } else {
+            t.check_updates_now
+        };
+        f.row(ui, t.check_updates_now, &status_hint, 140.0, |ui| {
+            if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
+                action = Some(Action::CheckUpdatesNow);
+            }
+        });
     });
-    None
+    action
 }
 
 fn tray_page(ui: &mut Ui, f: &mut Form, config: &mut Config, cx: &mut Ctx) -> Option<Action> {

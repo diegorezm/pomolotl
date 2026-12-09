@@ -81,11 +81,17 @@ Running `pomolotl` again with one of these talks to the Pomolotl that's already 
 | Command | What it does |
 | ------- | ------------ |
 | `pomolotl --toggle` | Start / pause |
+| `pomolotl --start` | Start (idempotent) |
+| `pomolotl --pause` | Pause (idempotent; no-op if not running) |
 | `pomolotl --skip` | Skip to the next phase |
 | `pomolotl --reset` | Restart the phase |
+| `pomolotl --phase <focus\|short\|long>` | Switch to a specific phase |
 | `pomolotl --show` | Show the window |
+| `pomolotl --toggle-window` | Show / hide the main window |
 | `pomolotl --mini` | Show / hide the floating timer |
 | `pomolotl --settings` | Open the settings |
+| `pomolotl --status [--json]` | Print live status (Waybar-ready with `--json`) |
+| `pomolotl --watch [--json]` | Stream live status on change (NDJSON with `--json`) |
 | `pomolotl --quit` | Quit |
 
 Handy for a **global shortcut**: bind `pomolotl --toggle` to a key in your desktop's keyboard settings
@@ -189,6 +195,14 @@ long_break = "3"
 mini = "M"
 back = "Escape"
 
+[hooks]                          # shell commands on timer events (empty = disabled)
+on_focus_start = ""              # env: POMOLOTL_EVENT, POMOLOTL_PHASE, POMOLOTL_NEXT_PHASE,
+on_focus_end = ""                #      POMOLOTL_SESSIONS, POMOLOTL_DURATION
+on_break_start = ""
+on_break_end = ""
+on_pause = ""
+on_resume = ""
+
 [custom_theme]                   # used when theme = "custom"
 background = "#191724"
 surface = "#26233a"
@@ -269,7 +283,7 @@ computer, in the config folder.
 The only network request is the **update check**: once a day Pomolotl asks GitHub's public API
 (`api.github.com`) for the number of the latest release. Nothing about you is sent, only a normal web
 request (GitHub sees your IP address, see [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
-It never downloads or installs anything by itself. Turn it off in the settings, with
+It never downloads or installs anything by itself (updates are only downloaded if you click update). Turn it off in the settings, with
 `check_updates = false`, or by unchecking *Check for new versions* in the Windows installer.
 
 ## Build it yourself

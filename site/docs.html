@@ -189,7 +189,7 @@ character = "capybara"</code></pre>
 <div id="behavior.system_notification"><dt><code>system_notification = true</code></dt><dd><span class="en">Show a system notification when a phase ends.</span><span class="pt" lang="pt-BR">Mostrar uma notificação do sistema quando uma fase termina.</span></dd></div>
 <div id="behavior.start_with_system"><dt><code>start_with_system = false</code></dt><dd><span class="en">Start Pomolotl, hidden in the tray, when you log in.</span><span class="pt" lang="pt-BR">Abrir o Pomolotl, escondido na bandeja, quando você entra no computador.</span></dd></div>
 <div id="behavior.start_hidden"><dt><code>start_hidden = false</code></dt><dd><span class="en">Also start hidden in the tray when you open Pomolotl yourself.</span><span class="pt" lang="pt-BR">Abrir escondido na bandeja também quando você abre o Pomolotl.</span></dd></div>
-<div id="behavior.check_updates"><dt><code>check_updates = true</code></dt><dd><span class="en">Once a day, ask GitHub whether there's a newer version and show a badge if so. It never downloads anything.</span><span class="pt" lang="pt-BR">Uma vez por dia, perguntar ao GitHub se há versão nova e mostrar um aviso. Nunca baixa nada.</span></dd></div>
+<div id="behavior.check_updates"><dt><code>check_updates = true</code></dt><dd><span class="en">Once a day, ask GitHub whether there's a newer version and show a badge if so. Only downloads if you click update.</span><span class="pt" lang="pt-BR">Uma vez por dia, perguntar ao GitHub se há versão nova e mostrar um aviso. Só baixa se você clicar em atualizar.</span></dd></div>
 </dl>
 </div>
 <div class="ref" id="sec-sound">
@@ -240,6 +240,18 @@ character = "capybara"</code></pre>
 <div id="keys.back"><dt><code>back = &quot;Escape&quot;</code></dt><dd><span class="en">Close the settings window.</span><span class="pt" lang="pt-BR">Fechar a janela de ajustes.</span></dd></div>
 </dl>
 </div>
+<div class="ref" id="sec-hooks">
+<h3><code>[hooks]</code> <span class="en">Hooks</span><span class="pt" lang="pt-BR">Hooks</span></h3>
+<p><span class="en">Shell commands run on timer events (empty = disabled). Each command receives <code>POMOLOTL_EVENT</code>, <code>POMOLOTL_PHASE</code>, <code>POMOLOTL_NEXT_PHASE</code>, <code>POMOLOTL_SESSIONS</code> and <code>POMOLOTL_DURATION</code> in its environment.</span><span class="pt" lang="pt-BR">Comandos de shell executados em eventos do timer (vazio = desligado). Cada comando recebe <code>POMOLOTL_EVENT</code>, <code>POMOLOTL_PHASE</code>, <code>POMOLOTL_NEXT_PHASE</code>, <code>POMOLOTL_SESSIONS</code> e <code>POMOLOTL_DURATION</code> nas variáveis de ambiente.</span></p>
+<dl>
+<div id="hooks.on_focus_start"><dt><code>on_focus_start = &quot;&quot;</code></dt><dd><span class="en">Command to run when a focus session starts.</span><span class="pt" lang="pt-BR">Comando para rodar quando uma sessão de foco começa.</span></dd></div>
+<div id="hooks.on_focus_end"><dt><code>on_focus_end = &quot;&quot;</code></dt><dd><span class="en">Command to run when a focus session finishes.</span><span class="pt" lang="pt-BR">Comando para rodar quando uma sessão de foco termina.</span></dd></div>
+<div id="hooks.on_break_start"><dt><code>on_break_start = &quot;&quot;</code></dt><dd><span class="en">Command to run when a break starts.</span><span class="pt" lang="pt-BR">Comando para rodar quando uma pausa começa.</span></dd></div>
+<div id="hooks.on_break_end"><dt><code>on_break_end = &quot;&quot;</code></dt><dd><span class="en">Command to run when a break finishes.</span><span class="pt" lang="pt-BR">Comando para rodar quando uma pausa termina.</span></dd></div>
+<div id="hooks.on_pause"><dt><code>on_pause = &quot;&quot;</code></dt><dd><span class="en">Command to run when the timer is paused.</span><span class="pt" lang="pt-BR">Comando para rodar quando o timer é pausado.</span></dd></div>
+<div id="hooks.on_resume"><dt><code>on_resume = &quot;&quot;</code></dt><dd><span class="en">Command to run when a paused timer resumes.</span><span class="pt" lang="pt-BR">Comando para rodar quando um timer pausado volta a correr.</span></dd></div>
+</dl>
+</div>
 <div class="ref" id="sec-custom_theme">
 <h3><code>[custom_theme]</code> <span class="en">Custom theme</span><span class="pt" lang="pt-BR">Tema personalizado</span></h3>
 <p><span class="en">Your own colors, used when <code>theme = &quot;custom&quot;</code>. Same keys as a <a href="#themes">theme file</a>; the settings window has a color picker for them.</span><span class="pt" lang="pt-BR">Suas próprias cores, usadas quando <code>theme = &quot;custom&quot;</code>. As mesmas chaves de um <a href="#themes">arquivo de tema</a>; a janela de ajustes tem um seletor de cores para elas.</span></p>
@@ -276,11 +288,17 @@ character = "capybara"</code></pre>
 <!-- gen:cli -->
 <dl>
 <div><dt><code>pomolotl --show</code></dt><dd><span class="en">Show the main window (same as opening Pomolotl again).</span><span class="pt" lang="pt-BR">Mostrar a janela principal (igual a abrir o Pomolotl de novo).</span></dd></div>
+<div><dt><code>pomolotl --toggle-window</code></dt><dd><span class="en">Show / hide the main window.</span><span class="pt" lang="pt-BR">Mostrar / esconder a janela principal.</span></dd></div>
 <div><dt><code>pomolotl --toggle</code></dt><dd><span class="en">Start / pause.</span><span class="pt" lang="pt-BR">Iniciar / pausar.</span></dd></div>
+<div><dt><code>pomolotl --start</code></dt><dd><span class="en">Start the timer (does nothing if already running).</span><span class="pt" lang="pt-BR">Iniciar o timer (não faz nada se já estiver rodando).</span></dd></div>
+<div><dt><code>pomolotl --pause</code></dt><dd><span class="en">Pause the timer (does nothing if already paused or not running).</span><span class="pt" lang="pt-BR">Pausar o timer (não faz nada se já estiver pausado ou fechado).</span></dd></div>
 <div><dt><code>pomolotl --skip</code></dt><dd><span class="en">Skip to the next phase.</span><span class="pt" lang="pt-BR">Pular para a próxima fase.</span></dd></div>
 <div><dt><code>pomolotl --reset</code></dt><dd><span class="en">Restart the current phase.</span><span class="pt" lang="pt-BR">Reiniciar a fase atual.</span></dd></div>
+<div><dt><code>pomolotl --phase &lt;phase&gt;</code></dt><dd><span class="en">Switch to <code>focus</code>, <code>short</code> or <code>long</code>.</span><span class="pt" lang="pt-BR">Ir para <code>focus</code>, <code>short</code> ou <code>long</code>.</span></dd></div>
 <div><dt><code>pomolotl --mini</code></dt><dd><span class="en">Show / hide the floating timer.</span><span class="pt" lang="pt-BR">Mostrar / esconder o timer flutuante.</span></dd></div>
 <div><dt><code>pomolotl --settings</code></dt><dd><span class="en">Open the settings window.</span><span class="pt" lang="pt-BR">Abrir a janela de ajustes.</span></dd></div>
+<div><dt><code>pomolotl --status [--json]</code></dt><dd><span class="en">Print current status and exit (JSON output is Waybar-compatible).</span><span class="pt" lang="pt-BR">Mostrar o estado atual e sair (a saída JSON funciona direto no Waybar).</span></dd></div>
+<div><dt><code>pomolotl --watch [--json]</code></dt><dd><span class="en">Stream status updates line-by-line until Pomolotl quits (0% CPU while paused).</span><span class="pt" lang="pt-BR">Transmitir mudanças de estado linha a linha até o Pomolotl fechar (0% CPU pausado).</span></dd></div>
 <div><dt><code>pomolotl --quit</code></dt><dd><span class="en">Quit Pomolotl.</span><span class="pt" lang="pt-BR">Fechar o Pomolotl.</span></dd></div>
 </dl>
 <!-- /gen:cli -->

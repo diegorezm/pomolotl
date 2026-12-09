@@ -3,6 +3,33 @@
 All notable changes to Pomolotl. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-09
+
+### Added
+- **Linux x86_64 AppImage** with embedded `zsync` update metadata (`pomolotl-linux-x86_64.AppImage`
+  + `.zsync`) for one-click delta updates in Gear Lever / AppImageUpdate.
+- **Built-in opt-in auto-updater**: clicking an update notice downloads and applies the new AppImage
+  in place on Linux (or runs the new installer on Windows), plus a **Check now** button in Settings.
+- **Scriptable CLI status & streaming**:
+  - `pomolotl --status [--json]` prints the live timer state (Waybar-ready with `--json`) without
+    launching the GUI.
+  - `pomolotl --watch [--json]` streams state changes line-by-line (NDJSON with `--json`), using
+    0% CPU while paused.
+- **Idempotent CLI commands**: `--start`, `--pause` (no-op when not running), `--toggle-window`,
+  `--phase <focus|short|long>`, `--help`, and `--version`.
+- **Event hooks** (`[hooks]` in `config.toml`): run shell commands on `on_focus_start`,
+  `on_focus_end`, `on_break_start`, `on_break_end`, `on_pause`, and `on_resume` with `POMOLOTL_*`
+  environment variables.
+
+### Fixed
+- Linux AppImage: "Start when I log in" (`start_with_system`) now registers `$APPIMAGE` instead of
+  the temporary FUSE mount path, and quotes paths containing spaces.
+- Linux desktop entry category changed to `Utility;Clock;` (removes duplicate main-category hint).
+
+### Changed
+- Release workflow builds Windows and Linux packages (macOS builds removed) with improved build
+  caching.
+
 ## [1.0.0] - 2026-11-08
 
 ### Added
@@ -59,5 +86,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 First public release: cozy layout with the axolotl, classic ring layout, 8 themes + custom themes as
 TOML files, system tray, notifications, single instance, start with the system.
 
+[1.1.0]: https://github.com/diegorezm/pomolotl/releases/tag/v1.1.0
 [1.0.0]: https://github.com/diegorezm/pomolotl/releases/tag/v1.0.0
 [0.1.0]: https://github.com/diegorezm/pomolotl/releases/tag/v0.1.0

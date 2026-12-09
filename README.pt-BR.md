@@ -81,11 +81,17 @@ Rodar `pomolotl` de novo com uma destas opções conversa com o Pomolotl que já
 | Comando | O que faz |
 | ------- | --------- |
 | `pomolotl --toggle` | Iniciar / pausar |
+| `pomolotl --start` | Iniciar (idempotente) |
+| `pomolotl --pause` | Pausar (idempotente; não abre o app se estiver fechado) |
 | `pomolotl --skip` | Pular para a próxima fase |
 | `pomolotl --reset` | Reiniciar a fase |
+| `pomolotl --phase <focus\|short\|long>` | Ir direto para uma fase |
 | `pomolotl --show` | Mostrar a janela |
+| `pomolotl --toggle-window` | Mostrar / esconder a janela principal |
 | `pomolotl --mini` | Mostrar / esconder o timer flutuante |
 | `pomolotl --settings` | Abrir os ajustes |
+| `pomolotl --status [--json]` | Mostrar o estado atual (pronto pro Waybar com `--json`) |
+| `pomolotl --watch [--json]` | Transmitir mudanças em tempo real (NDJSON com `--json`) |
 | `pomolotl --quit` | Sair |
 
 Útil para um **atalho global**: associe `pomolotl --toggle` a uma tecla nas configurações de teclado do
@@ -189,6 +195,14 @@ long_break = "3"
 mini = "M"
 back = "Escape"
 
+[hooks]                          # comandos de shell em eventos do timer (vazio = desligado)
+on_focus_start = ""              # env: POMOLOTL_EVENT, POMOLOTL_PHASE, POMOLOTL_NEXT_PHASE,
+on_focus_end = ""                #      POMOLOTL_SESSIONS, POMOLOTL_DURATION
+on_break_start = ""
+on_break_end = ""
+on_pause = ""
+on_resume = ""
+
 [custom_theme]                   # usado quando theme = "custom"
 background = "#191724"
 surface = "#26233a"
@@ -270,7 +284,7 @@ computador, na pasta de configuração.
 A única conexão de rede é a **verificação de atualização**: uma vez por dia o Pomolotl pergunta à API
 pública do GitHub (`api.github.com`) qual é o número da versão mais nova. Nada sobre você é enviado, só
 uma requisição web comum (o GitHub vê seu endereço IP, veja a [declaração de privacidade do GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
-Ele nunca baixa nem instala nada sozinho. Para desligar: nos ajustes, com `check_updates = false` ou
+Ele nunca baixa nem instala nada sozinho (só baixa uma atualização se você clicar em atualizar). Para desligar: nos ajustes, com `check_updates = false` ou
 desmarcando *Procurar novas versões* no instalador do Windows.
 
 ## Compilar você mesmo

@@ -11,13 +11,16 @@ use egui::{Modifiers, Pos2, Vec2, ViewportBuilder, ViewportCommand, ViewportId, 
 use crate::character::{CharacterImage, Characters};
 use crate::command::Command;
 use crate::config::{Config, Keys, Layout, LoadError, Mini};
+use crate::hooks::{self, HookContext, HookEvent};
 use crate::i18n::{self, Language, fill, tr};
+use crate::instance::{self, Status, StatusHub};
 use crate::state::{self, Session, State};
 use crate::theme::{Theme, Themes};
 use crate::timer::{Phase, Timer, TimerEvent, format_remaining};
 use crate::tray::{Tray, TrayState};
 use crate::ui::{cozy_view, mini_view, settings_view, timer_view};
-use crate::{instance, sound, system, updates};
+use crate::updates::{self, UpdateResult};
+use crate::{sound, system};
 
 /// How often a running session is written to `state.toml` (crash safety).
 const STATE_SAVE_INTERVAL: Duration = Duration::from_secs(30);
@@ -61,6 +64,8 @@ pub struct PomolotlApp {
     title: String,
     /// Commands from the tray and from later launches (see `command.rs`).
     commands: (Sender<Command>, Receiver<Command>),
+    /// Live status snapshot + `--watch` subscribers for CLI / bars.
+    status_hub: StatusHub,
     tray: Option<Tray>,
     window_visible: bool,
     /// Session progress + statistics (`state.toml`).
@@ -92,11 +97,6 @@ impl PomolotlApp {
         if let Some(cmd) = initial_command {
             let _ = commands.0.send(cmd);
         }
-        if let Some(listener) = listener {
-            instance::listen(listener, cc.egui_ctx.clone(), commands.0.clone());
-        }
-        Config::watch(cc.egui_ctx.clone(), commands.0.clone());
-
         // Pick up where the last run left off (same day only), paused.
         let app_state = State::load();
         let timer = match app_state.todays_session() {
@@ -108,14 +108,32 @@ impl PomolotlApp {
             ),
             None => Timer::new(&config.timer),
         };
+        let now = Instant::now();
+        let sessions_today = app_state.totals(state::today()).today.sessions;
+        let status_hub = StatusHub::new(Status::from_timer(
+            &timer,
+            now,
+            config.timer.duration(timer.phase()),
+            sessions_today,
+        ));
+        if let Some(listener) = listener {
+            instance::listen(
+                listener,
+                cc.egui_ctx.clone(),
+                commands.0.clone(),
+                status_hub.clone(),
+            );
+        }
+        Config::watch(cc.egui_ctx.clone(), commands.0.clone());
         Self {
             app_state,
-            last_state_save: Instant::now(),
+            last_state_save: now,
             applied_language: None,
             update_checker_started: false,
-            trim_memory_at: Some(Instant::now() + TRIM_MEMORY_DELAY),
+            trim_memory_at: Some(now + TRIM_MEMORY_DELAY),
             ticker: sound::Ticker::default(),
             commands,
+            status_hub,
             tray: None,
             window_visible: !start_hidden,
             themes: Themes::load(),
@@ -179,6 +197,51 @@ impl PomolotlApp {
         self.ring.restart(before, time);
     }
 
+    fn sessions_today(&self) -> u32 {
+        self.app_state.totals(state::today()).today.sessions
+    }
+
+    fn hook_context(&self, phase: Phase, next_phase: Option<Phase>) -> HookContext {
+        HookContext {
+            phase,
+            next_phase,
+            sessions_today: self.sessions_today(),
+            duration_secs: self.config.timer.duration(phase).as_secs(),
+        }
+    }
+
+    fn start_timer(&mut self, now: Instant) {
+        if self.timer.is_running() {
+            return;
+        }
+        let was_pristine = self.timer.is_pristine();
+        let phase = self.timer.phase();
+        self.timer.start(now);
+        self.save_state(now);
+        let event = if !was_pristine {
+            HookEvent::Resume
+        } else if phase == Phase::Focus {
+            HookEvent::FocusStart
+        } else {
+            HookEvent::BreakStart
+        };
+        hooks::run(&self.config.hooks, event, self.hook_context(phase, None));
+    }
+
+    fn pause_timer(&mut self, now: Instant) {
+        if !self.timer.is_running() {
+            return;
+        }
+        let phase = self.timer.phase();
+        self.timer.pause(now);
+        self.save_state(now);
+        hooks::run(
+            &self.config.hooks,
+            HookEvent::Pause,
+            self.hook_context(phase, None),
+        );
+    }
+
     fn apply_timer_action(
         &mut self,
         ctx: &egui::Context,
@@ -187,7 +250,14 @@ impl PomolotlApp {
     ) {
         use timer_view::Action;
         match action {
-            Action::Toggle => self.timer.toggle(now),
+            Action::Toggle => {
+                if self.timer.is_running() {
+                    self.pause_timer(now);
+                } else {
+                    self.start_timer(now);
+                }
+                return;
+            }
             Action::Reset => self.with_ring_anim(ctx, now, |t, c| t.reset(&c.timer)),
             Action::Skip => self.with_ring_anim(ctx, now, |t, c| t.skip(&c.timer)),
             Action::SwitchTo(p) => self.with_ring_anim(ctx, now, |t, c| t.switch_to(p, &c.timer)),
@@ -204,6 +274,21 @@ impl PomolotlApp {
             self.app_state.record_focus(state::today(), minutes);
         }
         self.save_state(now);
+        let end_hook = if finished == Phase::Focus {
+            HookEvent::FocusEnd
+        } else {
+            HookEvent::BreakEnd
+        };
+        let mut hook_events = vec![(end_hook, self.hook_context(finished, Some(next)))];
+        if self.timer.is_running() {
+            let start_hook = if next == Phase::Focus {
+                HookEvent::FocusStart
+            } else {
+                HookEvent::BreakStart
+            };
+            hook_events.push((start_hook, self.hook_context(next, None)));
+        }
+        hooks::run_many(&self.config.hooks, &hook_events);
         let s = &self.config.sound;
         if s.enabled {
             // Rising melody into a break, falling back into focus.
@@ -301,6 +386,24 @@ impl PomolotlApp {
                     self.settings.notice = Some(fill(tr().open_failed, &[("e", &e.to_string())]));
                 }
             }
+            Action::InstallUpdate => {
+                if self.settings.update_status != settings_view::UpdateStatus::Downloading
+                    && let Some(info) = self.settings.update.clone()
+                {
+                    self.settings.update_status = settings_view::UpdateStatus::Downloading;
+                    updates::spawn_install(ctx.clone(), self.commands.0.clone(), info);
+                }
+            }
+            Action::CheckUpdatesNow => {
+                if !matches!(
+                    self.settings.update_status,
+                    settings_view::UpdateStatus::Checking
+                        | settings_view::UpdateStatus::Downloading
+                ) {
+                    self.settings.update_status = settings_view::UpdateStatus::Checking;
+                    updates::check_now(ctx.clone(), self.commands.0.clone());
+                }
+            }
             Action::PlaySound { focus } => {
                 let s = &self.config.sound;
                 let (kind, file) = s.for_start(focus);
@@ -389,18 +492,50 @@ impl PomolotlApp {
                 Command::ToggleTimer => {
                     self.apply_timer_action(ctx, timer_view::Action::Toggle, now)
                 }
+                Command::Start => self.start_timer(now),
+                Command::Pause => self.pause_timer(now),
                 Command::Skip => self.apply_timer_action(ctx, timer_view::Action::Skip, now),
                 Command::Reset => self.apply_timer_action(ctx, timer_view::Action::Reset, now),
+                Command::SwitchTo(p) => {
+                    self.apply_timer_action(ctx, timer_view::Action::SwitchTo(p), now)
+                }
                 Command::ToggleMini => self.toggle_mini(),
                 Command::OpenSettings => self.open_settings(ctx),
                 Command::Quit => self.quit(),
                 Command::ReloadConfig => self.reload_config(),
                 Command::ReloadFiles => self.reload_files(),
-                Command::UpdateAvailable(version) => {
+                Command::UpdateAvailable(info) => {
                     if self.config.behavior.check_updates {
-                        self.settings.update = Some(version);
+                        self.settings.update = Some(info);
                     }
                 }
+                Command::UpdateCheckFinished(result) => match result {
+                    Ok(Some(info)) => {
+                        self.settings.update = Some(info);
+                        self.settings.update_status = settings_view::UpdateStatus::Idle;
+                    }
+                    Ok(None) => {
+                        self.settings.update = None;
+                        self.settings.update_status = settings_view::UpdateStatus::UpToDate;
+                    }
+                    Err(e) => {
+                        self.settings.update_status = settings_view::UpdateStatus::Failed(e);
+                    }
+                },
+                Command::UpdateInstalled(result) => match result {
+                    UpdateResult::ReadyToRestart(path) => {
+                        self.apply_autostart();
+                        self.save();
+                        self.save_state(now);
+                        self.tray = None;
+                        if let Err(e) = updates::finish_restart(&path) {
+                            self.settings.update_status = settings_view::UpdateStatus::Failed(e);
+                        }
+                    }
+                    UpdateResult::Failed(e) => {
+                        self.settings.update_status = settings_view::UpdateStatus::Failed(e);
+                    }
+                },
             }
         }
     }
@@ -548,6 +683,12 @@ impl PomolotlApp {
         }
     }
 
+    fn sync_status(&self, now: Instant) {
+        let total = self.config.timer.duration(self.timer.phase());
+        let status = Status::from_timer(&self.timer, now, total, self.sessions_today());
+        self.status_hub.update(status);
+    }
+
     fn update_title(&mut self, ctx: &egui::Context, now: Instant) {
         let title = if self.config.behavior.time_in_title && !self.timer.is_pristine() {
             format!(
@@ -608,9 +749,18 @@ impl PomolotlApp {
         if self.settings.config_error.is_some() {
             notes.push((t.config_error_badge.to_owned(), theme.focus, false));
         }
-        if let Some(version) = &self.settings.update {
+        if let Some(info) = &self.settings.update {
+            let downloading =
+                self.settings.update_status == settings_view::UpdateStatus::Downloading;
+            let template = if downloading {
+                t.updating_badge
+            } else if info.can_install() {
+                t.update_badge_install
+            } else {
+                t.update_badge
+            };
             notes.push((
-                fill(t.update_badge, &[("version", version)]),
+                fill(template, &[("version", &info.version)]),
                 theme.short_break,
                 true,
             ));
@@ -637,7 +787,19 @@ impl PomolotlApp {
             })
             .inner;
         match clicked {
-            Some(true) => self.apply_settings_action(ctx, settings_view::Action::OpenUpdatePage),
+            Some(true) => {
+                let can_install = self
+                    .settings
+                    .update
+                    .as_ref()
+                    .is_some_and(updates::UpdateInfo::can_install);
+                let action = if can_install {
+                    settings_view::Action::InstallUpdate
+                } else {
+                    settings_view::Action::OpenUpdatePage
+                };
+                self.apply_settings_action(ctx, action);
+            }
             Some(false) => {
                 self.settings.section = settings_view::Section::ConfigFile;
                 self.open_settings(ctx);
@@ -817,6 +979,7 @@ impl eframe::App for PomolotlApp {
             self.update_checker_started = true;
         }
         self.sync_tray(ctx, now);
+        self.sync_status(now);
         self.update_title(ctx, now);
         self.trim_memory_when_due(ctx, now);
         self.schedule_repaint(ctx, now);

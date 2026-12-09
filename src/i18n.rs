@@ -107,6 +107,10 @@ pub struct Strings {
     pub config_error_badge: &'static str,
     /// {version}
     pub update_badge: &'static str,
+    /// {version}
+    pub update_badge_install: &'static str,
+    /// {version}
+    pub updating_badge: &'static str,
 
     // Settings
     pub settings: &'static str,
@@ -139,6 +143,12 @@ pub struct Strings {
     pub time_in_title_hint: &'static str,
     pub grp_updates: &'static str,
     pub check_updates_hint: &'static str,
+    pub check_updates_now: &'static str,
+    pub checking_updates: &'static str,
+    pub up_to_date: &'static str,
+    /// {e}
+    pub update_failed: &'static str,
+    pub open_releases: &'static str,
     pub grp_tray: &'static str,
     pub tray_icon_hint: &'static str,
     pub grp_startup: &'static str,
@@ -323,6 +333,8 @@ pub static EN: Strings = Strings {
     hint_mini: "Floating timer ({key})",
     config_error_badge: "config.toml has an error (see settings)",
     update_badge: "Version {version} is available — click to download",
+    update_badge_install: "Version {version} is available — click to update",
+    updating_badge: "Updating to {version}…",
 
     settings: "Settings",
     nav_look: "Look",
@@ -352,7 +364,12 @@ pub static EN: Strings = Strings {
     grp_window: "Window",
     time_in_title_hint: "Also visible in the taskbar.",
     grp_updates: "Updates",
-    check_updates_hint: "Once a day, asks GitHub for the newest version number and shows a badge. Never downloads anything.",
+    check_updates_hint: "Once a day, asks GitHub for the newest version number and shows a badge. Only downloads if you click update.",
+    check_updates_now: "Check now",
+    checking_updates: "Checking…",
+    up_to_date: "You're on the latest version.",
+    update_failed: "Update failed: {e}",
+    open_releases: "Open download page",
     grp_tray: "System tray",
     tray_icon_hint: "Shows the progress and a menu to control Pomolotl.",
     grp_startup: "Startup",
@@ -499,6 +516,8 @@ pub static PT_BR: Strings = Strings {
     hint_mini: "Timer flutuante ({key})",
     config_error_badge: "Erro no config.toml (ver ajustes)",
     update_badge: "Versão {version} disponível — clique para baixar",
+    update_badge_install: "Versão {version} disponível — clique para atualizar",
+    updating_badge: "Atualizando para {version}…",
 
     settings: "Ajustes",
     nav_look: "Visual",
@@ -528,7 +547,12 @@ pub static PT_BR: Strings = Strings {
     grp_window: "Janela",
     time_in_title_hint: "Também aparece na barra de tarefas.",
     grp_updates: "Atualizações",
-    check_updates_hint: "Uma vez por dia, pergunta ao GitHub qual é a versão mais nova e mostra um aviso. Nunca baixa nada.",
+    check_updates_hint: "Uma vez por dia, pergunta ao GitHub qual é a versão mais nova e mostra um aviso. Só baixa se você clicar em atualizar.",
+    check_updates_now: "Verificar agora",
+    checking_updates: "Verificando…",
+    up_to_date: "Você já está na versão mais recente.",
+    update_failed: "Falha ao atualizar: {e}",
+    open_releases: "Abrir página de download",
     grp_tray: "Bandeja do sistema",
     tray_icon_hint: "Mostra o progresso e um menu para controlar o Pomolotl.",
     grp_startup: "Inicialização",

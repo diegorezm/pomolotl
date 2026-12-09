@@ -48,6 +48,14 @@ const SECTIONS: &[(&str, [&str; 2], [&str; 2])] = &[
         ],
     ),
     (
+        "hooks",
+        ["Hooks", "Hooks"],
+        [
+            "Shell commands run on timer events (empty = disabled). Each command receives `POMOLOTL_EVENT`, `POMOLOTL_PHASE`, `POMOLOTL_NEXT_PHASE`, `POMOLOTL_SESSIONS` and `POMOLOTL_DURATION` in its environment.",
+            "Comandos de shell executados em eventos do timer (vazio = desligado). Cada comando recebe `POMOLOTL_EVENT`, `POMOLOTL_PHASE`, `POMOLOTL_NEXT_PHASE`, `POMOLOTL_SESSIONS` e `POMOLOTL_DURATION` nas variáveis de ambiente.",
+        ],
+    ),
+    (
         "custom_theme",
         ["Custom theme", "Tema personalizado"],
         [
@@ -225,8 +233,8 @@ const SETTINGS: &[(&str, [&str; 2])] = &[
     (
         "behavior.check_updates",
         [
-            "Once a day, ask GitHub whether there's a newer version and show a badge if so. It never downloads anything.",
-            "Uma vez por dia, perguntar ao GitHub se há versão nova e mostrar um aviso. Nunca baixa nada.",
+            "Once a day, ask GitHub whether there's a newer version and show a badge if so. Only downloads if you click update.",
+            "Uma vez por dia, perguntar ao GitHub se há versão nova e mostrar um aviso. Só baixa se você clicar em atualizar.",
         ],
     ),
     (
@@ -375,6 +383,48 @@ const SETTINGS: &[(&str, [&str; 2])] = &[
         "keys.back",
         ["Close the settings window.", "Fechar a janela de ajustes."],
     ),
+    (
+        "hooks.on_focus_start",
+        [
+            "Command to run when a focus session starts.",
+            "Comando para rodar quando uma sessão de foco começa.",
+        ],
+    ),
+    (
+        "hooks.on_focus_end",
+        [
+            "Command to run when a focus session finishes.",
+            "Comando para rodar quando uma sessão de foco termina.",
+        ],
+    ),
+    (
+        "hooks.on_break_start",
+        [
+            "Command to run when a break starts.",
+            "Comando para rodar quando uma pausa começa.",
+        ],
+    ),
+    (
+        "hooks.on_break_end",
+        [
+            "Command to run when a break finishes.",
+            "Comando para rodar quando uma pausa termina.",
+        ],
+    ),
+    (
+        "hooks.on_pause",
+        [
+            "Command to run when the timer is paused.",
+            "Comando para rodar quando o timer é pausado.",
+        ],
+    ),
+    (
+        "hooks.on_resume",
+        [
+            "Command to run when a paused timer resumes.",
+            "Comando para rodar quando um timer pausado volta a correr.",
+        ],
+    ),
 ];
 
 /// Settings that aren't written until they have a value.
@@ -431,7 +481,28 @@ const FLAGS: &[(&str, [&str; 2])] = &[
             "Mostrar a janela principal (igual a abrir o Pomolotl de novo).",
         ],
     ),
+    (
+        "--toggle-window",
+        [
+            "Show / hide the main window.",
+            "Mostrar / esconder a janela principal.",
+        ],
+    ),
     ("--toggle", ["Start / pause.", "Iniciar / pausar."]),
+    (
+        "--start",
+        [
+            "Start the timer (does nothing if already running).",
+            "Iniciar o timer (não faz nada se já estiver rodando).",
+        ],
+    ),
+    (
+        "--pause",
+        [
+            "Pause the timer (does nothing if already paused or not running).",
+            "Pausar o timer (não faz nada se já estiver pausado ou fechado).",
+        ],
+    ),
     (
         "--skip",
         ["Skip to the next phase.", "Pular para a próxima fase."],
@@ -439,6 +510,13 @@ const FLAGS: &[(&str, [&str; 2])] = &[
     (
         "--reset",
         ["Restart the current phase.", "Reiniciar a fase atual."],
+    ),
+    (
+        "--phase <phase>",
+        [
+            "Switch to `focus`, `short` or `long`.",
+            "Ir para `focus`, `short` ou `long`.",
+        ],
     ),
     (
         "--mini",
@@ -450,6 +528,20 @@ const FLAGS: &[(&str, [&str; 2])] = &[
     (
         "--settings",
         ["Open the settings window.", "Abrir a janela de ajustes."],
+    ),
+    (
+        "--status [--json]",
+        [
+            "Print current status and exit (JSON output is Waybar-compatible).",
+            "Mostrar o estado atual e sair (a saída JSON funciona direto no Waybar).",
+        ],
+    ),
+    (
+        "--watch [--json]",
+        [
+            "Stream status updates line-by-line until Pomolotl quits (0% CPU while paused).",
+            "Transmitir mudanças de estado linha a linha até o Pomolotl fechar (0% CPU pausado).",
+        ],
     ),
     ("--quit", ["Quit Pomolotl.", "Fechar o Pomolotl."]),
 ];

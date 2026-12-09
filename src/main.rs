@@ -7,6 +7,7 @@ mod command;
 mod config;
 #[cfg(test)]
 mod docs;
+mod hooks;
 mod i18n;
 mod instance;
 mod sound;
@@ -25,20 +26,42 @@ use std::rc::Rc;
 use instance::Instance;
 
 fn main() -> eframe::Result {
-    // A second launch hands its request (default: "show") to the one already
-    // running and exits. `pomolotl --toggle` etc. work for OS-level shortcuts.
-    let request = instance::request_from_args();
-    let listener = match instance::acquire(request) {
+    // Handle CLI queries/meta-flags before starting the GUI, or forward action
+    // verbs (`--toggle`, `--start`, `--pause`, …) to the running instance.
+    let request = match instance::parse_args(std::env::args()) {
+        instance::CliAction::Help => {
+            instance::print_help();
+            return Ok(());
+        }
+        instance::CliAction::Version => {
+            println!("pomolotl {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        instance::CliAction::Status { json } => {
+            if !instance::query_status(json) {
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        instance::CliAction::Watch { json } => {
+            if !instance::watch_status(json) {
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        instance::CliAction::Send(verb) => verb,
+    };
+    let listener = match instance::acquire(&request) {
         Instance::Primary(listener) => Some(listener),
         Instance::AlreadyRunning => return Ok(()),
         Instance::Unknown => None,
     };
-    // Not running yet: `--quit` has nothing to do; other requests run after startup.
-    if request == "quit" {
+    // Not running yet: `--quit` and `--pause` have nothing to do; other requests run after startup.
+    if matches!(request.as_str(), "quit" | "pause") {
         return Ok(());
     }
     let initial_command =
-        instance::command_for(request).filter(|c| *c != command::Command::ShowWindow);
+        instance::command_for(&request).filter(|c| *c != command::Command::ShowWindow);
 
     // Messages produced while loading follow the OS language until the
     // config says otherwise.
