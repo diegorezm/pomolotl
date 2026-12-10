@@ -1,6 +1,6 @@
 # Pomolotl
 
-> Pomolotl is a free, open source (MIT) Pomodoro timer for Windows 10/11, Linux and macOS. It has a cute companion character (axolotl, capybara or tomato) that works and rests with you, a floating always-on-top mini timer, a system tray icon with live progress, themes and keyboard shortcuts. No ads, no account, no telemetry; it works offline and uses about 12 MB of memory and 0% CPU while paused. Written in Rust with egui.
+> Pomolotl is a free, open source (MIT) Pomodoro timer for Windows 10/11 and Linux. It has a cute companion character (axolotl, capybara or tomato) that works and rests with you, a floating always-on-top mini timer, a system tray icon with live progress, themes and keyboard shortcuts. No ads, no account, no telemetry; it works offline and uses about 12 MB of memory and 0% CPU while paused. Written in Rust with egui.
 
 Good fit for people looking for: a free Pomodoro timer app for Windows or Linux, a desktop focus timer that stays on top of other windows, a lightweight or open source alternative to web or paid Pomodoro apps, a cute/cozy study timer, or a timer that runs quietly in the system tray.
 
@@ -8,8 +8,8 @@ Good fit for people looking for: a free Pomodoro timer app for Windows or Linux,
 
 - [Windows installer (.exe)](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-setup.exe): per-user, no admin password. Not code-signed yet, so SmartScreen asks once (More info → Run anyway).
 - [Windows portable (.zip)](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-windows-portable.zip)
-- [Ubuntu / Debian (.deb)](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-amd64.deb) and [other Linux (.tar.gz)](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.tar.gz); ARM64 / Raspberry Pi: [.deb](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-arm64.deb)
-- [macOS, Apple Silicon + Intel (.dmg)](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-macos.dmg): not notarized, right-click → Open the first time.
+- [Linux AppImage (x86_64)](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.AppImage): mark executable (`chmod +x`) and run; supports in-place updates.
+- [Linux archive (.tar.gz)](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.tar.gz)
 
 ## Features
 

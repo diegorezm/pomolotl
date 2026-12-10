@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="meta_title">Pomolotl — Free Pomodoro Timer for Windows, Linux &amp; macOS</title>
-<meta name="description" data-i18n-content="meta_desc" content="Free, open source Pomodoro timer app for Windows 10/11, Linux and macOS. A cute companion, a floating always-on-top timer, system tray, themes and shortcuts. No ads, no account, about 12 MB of RAM.">
+<title data-i18n="meta_title">Pomolotl — Free Pomodoro Timer for Windows &amp; Linux</title>
+<meta name="description" data-i18n-content="meta_desc" content="Free, open source Pomodoro timer app for Windows 10/11 and Linux. A cute companion, a floating always-on-top timer, system tray, themes and shortcuts. No ads, no account, about 12 MB of RAM.">
 <link rel="canonical" href="https://diegorezm.github.io/pomolotl/">
 <link rel="alternate" hreflang="en" href="https://diegorezm.github.io/pomolotl/">
 <link rel="alternate" hreflang="pt-BR" href="https://diegorezm.github.io/pomolotl/pt/">
@@ -15,8 +15,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pomolotl">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" data-i18n-content="meta_title" content="Pomolotl — Free Pomodoro Timer for Windows, Linux &amp; macOS">
-<meta property="og:description" data-i18n-content="og_desc" content="A free, open source Pomodoro timer with a little companion who works and rests with you. Windows, Linux and macOS.">
+<meta property="og:title" data-i18n-content="meta_title" content="Pomolotl — Free Pomodoro Timer for Windows &amp; Linux">
+<meta property="og:description" data-i18n-content="og_desc" content="A free, open source Pomodoro timer with a little companion who works and rests with you. Windows and Linux.">
 <meta property="og:url" content="https://diegorezm.github.io/pomolotl/">
 <meta property="og:image" content="https://diegorezm.github.io/pomolotl/screenshot.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -29,10 +29,10 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Pomolotl",
-  "description": "Free, open source Pomodoro timer for Windows, Linux and macOS with a cute companion, a floating always-on-top timer, system tray, themes and keyboard shortcuts. No ads, no account, works offline.",
+  "description": "Free, open source Pomodoro timer for Windows and Linux with a cute companion, a floating always-on-top timer, system tray, themes and keyboard shortcuts. No ads, no account, works offline.",
   "applicationCategory": "ProductivityApplication",
   "applicationSubCategory": "Pomodoro timer",
-  "operatingSystem": "Windows 10, Windows 11, Linux, macOS",
+  "operatingSystem": "Windows 10, Windows 11, Linux",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "license": "https://opensource.org/licenses/MIT",
@@ -101,6 +101,7 @@
 }
 .btn:hover { transform: translateY(-2px); }
 .btn small { font-weight: 600; font-stretch: 100%; letter-spacing: .04em; text-transform: none; font-size: 13px; opacity: .9; }
+.btn .dl-ico { width: 15px; height: 15px; flex: none; }
 .btn.ghost { background: transparent; color: inherit; border-color: currentColor; }
 .scroll { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; }
 .scroll svg { width: 22px; height: 12px; }
@@ -184,20 +185,17 @@ h2.display { font-size: clamp(40px, 5.6vw, 64px); line-height: 1; margin: 0 0 18
 .cobalt-panel code { background: rgba(255,255,255,.16); color: inherit; }
 
 /* downloads */
-.downloads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
+.downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
 .os { border-radius: 22px; padding: 24px 22px; display: flex; flex-direction: column; gap: 12px; }
 .os.paper { background: var(--cream); color: var(--ink); }
 .os.blue { background: var(--cobalt); color: var(--paper); }
-.os.ink { background: var(--ink); color: var(--paper); }
 .os h3 { font-family: var(--serif); font-weight: 400; font-size: 40px; line-height: 1; margin: 0; display: flex; align-items: baseline; gap: 10px; }
 .os .btn { justify-content: center; }
 .os.paper .btn { background: var(--green); border-color: var(--green); }
 .os.blue .btn { background: var(--paper); border-color: var(--paper); color: var(--cobalt); }
-.os.ink .btn { background: var(--red); }
 .os p { margin: 0; font-size: 14.5px; opacity: .88; }
 .os code { background: rgba(127,127,127,.18); color: inherit; }
 .os .more { font-size: 14px; }
-.badge { font-family: var(--sans); font-stretch: 125%; font-weight: 700; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; border: 1.5px solid currentColor; border-radius: 999px; padding: 2px 8px; }
 .green .lead { color: var(--cream); opacity: .9; }
 
 /* FAQ */
@@ -242,6 +240,7 @@ h2.display { font-size: clamp(40px, 5.6vw, 64px); line-height: 1; margin: 0 0 18
   <symbol id="g-asterisk" viewBox="-20 -20 40 40"><rect x="-3.2" y="-19" width="6.4" height="19" rx="3.2" transform="rotate(0.0)"/><rect x="-3.2" y="-19" width="6.4" height="19" rx="3.2" transform="rotate(60.0)"/><rect x="-3.2" y="-19" width="6.4" height="19" rx="3.2" transform="rotate(120.0)"/><rect x="-3.2" y="-19" width="6.4" height="19" rx="3.2" transform="rotate(180.0)"/><rect x="-3.2" y="-19" width="6.4" height="19" rx="3.2" transform="rotate(240.0)"/><rect x="-3.2" y="-19" width="6.4" height="19" rx="3.2" transform="rotate(300.0)"/></symbol>
   <symbol id="g-clover" viewBox="-20 -20 40 40"><circle r="7.5" cy="-8.5" transform="rotate(0.0)"/><circle r="7.5" cy="-8.5" transform="rotate(120.0)"/><circle r="7.5" cy="-8.5" transform="rotate(240.0)"/><path d="M0 4 Q 3 12 9 18" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></symbol>
   <symbol id="g-burst" viewBox="-20 -20 40 40"><polygon points="0.00,-19.00 2.85,-10.63 9.50,-16.45 7.78,-7.78 16.45,-9.50 10.63,-2.85 19.00,0.00 10.63,2.85 16.45,9.50 7.78,7.78 9.50,16.45 2.85,10.63 0.00,19.00 -2.85,10.63 -9.50,16.45 -7.78,7.78 -16.45,9.50 -10.63,2.85 -19.00,0.00 -10.63,-2.85 -16.45,-9.50 -7.78,-7.78 -9.50,-16.45 -2.85,-10.63"/><circle r="4" class="eye"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 16 16"><path d="M8 2v8m0 0-3.2-3.2M8 10l3.2-3.2M3 13.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 <div class="page">
 
@@ -266,15 +265,19 @@ h2.display { font-size: clamp(40px, 5.6vw, 64px); line-height: 1; margin: 0 0 18
           <img src="characters/tomato/idle.svg" alt="" width="200" height="160">
         </div>
         <h1 class="wordmark"><i>Pomo</i>lotl</h1>
-        <p class="caps" data-i18n="eyebrow">Free Pomodoro timer for Windows, Linux and macOS</p>
+        <p class="caps" data-i18n="eyebrow">Free Pomodoro timer for Windows and Linux</p>
       </div>
-      <div class="cta">
-        <a class="btn" id="main-download" href="https://github.com/diegorezm/pomolotl/releases/latest">
-          <span data-i18n="download">Download</span><small id="main-os"></small>
+      <div class="cta" id="hero-cta">
+        <a class="btn" id="dl-win" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-setup.exe" download>
+          <svg class="dl-ico" aria-hidden="true"><use href="#i-dl"/></svg>
+          <span data-i18n="dl_win_hero">Download Windows</span><small>.exe</small>
         </a>
-        <a class="btn ghost" href="#download" data-i18n="other_systems">Other systems</a>
+        <a class="btn ghost" id="dl-linux" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.AppImage" download>
+          <svg class="dl-ico" aria-hidden="true"><use href="#i-dl"/></svg>
+          <span data-i18n="dl_linux_hero">Download Linux</span><small>.AppImage</small>
+        </a>
       </div>
-      <p class="meta-line" data-i18n="meta">Free and open source (MIT) · Windows, Linux, macOS · No account, no ads</p>
+      <p class="meta-line" data-i18n-html="meta">Free and open source (MIT) · No account, no ads · <a href="#download">Portable .zip &amp; .tar.gz</a></p>
       <a class="scroll caps" href="#try">
         <span data-i18n="scroll">Scroll to focus</span>
         <svg viewBox="0 0 22 12" aria-hidden="true"><path d="M1 1l10 10L21 1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -414,27 +417,27 @@ h2.display { font-size: clamp(40px, 5.6vw, 64px); line-height: 1; margin: 0 0 18
 
 <section class="panel green" id="download">
   <div class="panel-in">
-    <p class="caps eyebrow" data-i18n="download_label">Windows · Linux · macOS</p>
+    <p class="caps eyebrow" data-i18n="download_label">Windows · Linux</p>
     <h2 class="display" data-i18n="dl_h">Download</h2>
-    <p class="lead" data-i18n="dl_sub">Free forever. Pick your system.</p>
+    <p class="lead" data-i18n="dl_sub">Direct download, free forever. Pick your system.</p>
     <div class="downloads">
       <div class="os paper">
         <h3>Windows</h3>
-        <a class="btn" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-setup.exe" data-i18n="dl_win">Installer (.exe)</a>
+        <a class="btn" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-setup.exe" download>
+          <svg class="dl-ico" aria-hidden="true"><use href="#i-dl"/></svg>
+          <span data-i18n="dl_win">Installer</span><small>.exe</small>
+        </a>
         <p data-i18n="win_note">Click Next until the end; no admin password needed. If you see "Windows protected your PC", click More info → Run anyway (the installer isn't signed yet).</p>
-        <a class="more" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-windows-portable.zip" data-i18n="win_portable">Portable version (.zip)</a>
+        <a class="more" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-windows-portable.zip" download data-i18n="win_portable">Portable version (.zip)</a>
       </div>
       <div class="os blue">
-        <h3>Linux <span class="badge">beta</span></h3>
-        <a class="btn" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-amd64.deb" data-i18n="dl_deb">Ubuntu / Debian (.deb)</a>
-        <p data-i18n-html="linux_note">Double-click it, or <code>sudo apt install ./pomolotl-linux-amd64.deb</code>. On GNOME, the AppIndicator extension shows the tray icon.</p>
-        <a class="more" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.tar.gz" data-i18n="linux_tar">Other distros (.tar.gz)</a>
-        <a class="more" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-arm64.deb" data-i18n="linux_arm">ARM64 / Raspberry Pi (.deb)</a>
-      </div>
-      <div class="os ink">
-        <h3>macOS <span class="badge">beta</span></h3>
-        <a class="btn" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-macos.dmg" data-i18n="dl_mac">Apple Silicon + Intel (.dmg)</a>
-        <p data-i18n="mac_note">Drag Pomolotl into Applications. The first time, right-click it → Open → Open (it isn't notarized by Apple).</p>
+        <h3>Linux</h3>
+        <a class="btn" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.AppImage" download>
+          <svg class="dl-ico" aria-hidden="true"><use href="#i-dl"/></svg>
+          <span data-i18n="dl_appimage">AppImage</span><small>x86_64</small>
+        </a>
+        <p data-i18n-html="linux_note">Mark as executable (<code>chmod +x pomolotl-linux-x86_64.AppImage</code>) and run — works on most distros and updates itself in place. On GNOME, the AppIndicator extension shows the tray icon.</p>
+        <a class="more" href="https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.tar.gz" download data-i18n="linux_tar">Archive (.tar.gz)</a>
       </div>
     </div>
   </div>
@@ -454,7 +457,7 @@ h2.display { font-size: clamp(40px, 5.6vw, 64px); line-height: 1; margin: 0 0 18
         </details>
         <details class="faq">
           <summary data-i18n="faq2_q">Does it work on Windows 10 and Windows 11?</summary>
-          <p data-i18n-html="faq2_a">Yes. Use the installer (no admin password needed) or the portable .zip. There are also versions for Linux (.deb and .tar.gz) and macOS (Apple Silicon and Intel).</p>
+          <p data-i18n-html="faq2_a">Yes. Use the installer (.exe, no admin password needed) or the portable .zip. There are also Linux builds (.AppImage and .tar.gz).</p>
         </details>
         <details class="faq">
           <summary data-i18n="faq3_q">Can I keep the timer visible while I work?</summary>
@@ -513,16 +516,16 @@ h2.display { font-size: clamp(40px, 5.6vw, 64px); line-height: 1; margin: 0 0 18
   // The Portuguese page (pt/) is built from this one by site/build.py.
   const PT = document.documentElement.lang === "pt-BR";
   const ROOT = document.documentElement.dataset.root || "";
-  const OS_NAMES = { windows: "Windows", mac: "macOS", linux: "Linux (.deb)" };
 
-  // ---- main download button follows the visitor's OS ----
+  // ---- highlight the visitor's OS in the hero download buttons ----
   const ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
-  const os = /win/i.test(ua) ? "windows" : /mac/i.test(ua) && !/iphone|ipad/i.test(navigator.userAgent) ? "mac"
-           : /linux/i.test(ua) && !/android/i.test(navigator.userAgent) ? "linux" : null;
-  const FILES = { windows: "pomolotl-setup.exe", mac: "pomolotl-macos.dmg", linux: "pomolotl-linux-amd64.deb" };
-  if (os) {
-    document.getElementById("main-download").href = "https://github.com/diegorezm/pomolotl/releases/latest/download/" + FILES[os];
-    document.getElementById("main-os").textContent = OS_NAMES[os];
+  if (/linux/i.test(ua) && !/android/i.test(navigator.userAgent)) {
+    const cta = document.getElementById("hero-cta");
+    const win = document.getElementById("dl-win");
+    const lin = document.getElementById("dl-linux");
+    lin.classList.remove("ghost");
+    win.classList.add("ghost");
+    cta.prepend(lin);
   }
 
   // ---- the little demo: same phases and poses as the app ----

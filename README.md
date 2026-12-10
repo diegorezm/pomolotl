@@ -17,17 +17,13 @@ Focus for **25 minutes**, rest for **5**. Every **4 sessions**, take a long **15
 | System | Download | How to install |
 | ------ | -------- | -------------- |
 | **Windows** | [pomolotl-setup.exe](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-setup.exe) | Open it and click *Next* until the end. No admin password needed. |
-| **Linux** (Ubuntu/Debian) · *beta* | [pomolotl-linux-amd64.deb](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-amd64.deb) | Double-click it, or `sudo apt install ./pomolotl-linux-amd64.deb` |
-| **macOS** · *beta* | [pomolotl-macos.dmg](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-macos.dmg) | Drag Pomolotl into *Applications*. |
+| **Linux** (x86_64) | [pomolotl-linux-x86_64.AppImage](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.AppImage) | `chmod +x pomolotl-linux-x86_64.AppImage && ./pomolotl-linux-x86_64.AppImage` |
 
-More options (a portable Windows version, a `.tar.gz` for other Linux distros, ARM64 Linux builds) are on the
+More options (a portable Windows `.zip` and a Linux `.tar.gz`) are on the
 [releases page](https://github.com/diegorezm/pomolotl/releases/latest).
 
 > **Windows:** if you see "Windows protected your PC", click *More info* → *Run anyway*.
 > That happens because the installer isn't digitally signed yet.
->
-> **macOS:** the first time, **right-click** Pomolotl → *Open* → *Open*. The app isn't notarized by Apple,
-> so macOS asks once.
 >
 > **Linux:** to see the tray icon on GNOME, install the *AppIndicator* extension (KDE works out of the box).
 

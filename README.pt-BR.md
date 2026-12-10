@@ -17,17 +17,13 @@ Só isso. (Todos esses números você pode mudar.)
 | Sistema | Download | Como instalar |
 | ------- | -------- | ------------- |
 | **Windows** | [pomolotl-setup.exe](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-setup.exe) | Abra e clique em *Avançar* até o fim. Não pede senha de administrador. |
-| **Linux** (Ubuntu/Debian) · *beta* | [pomolotl-linux-amd64.deb](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-amd64.deb) | Dois cliques no arquivo, ou `sudo apt install ./pomolotl-linux-amd64.deb` |
-| **macOS** · *beta* | [pomolotl-macos.dmg](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-macos.dmg) | Arraste o Pomolotl para *Aplicativos*. |
+| **Linux** (x86_64) | [pomolotl-linux-x86_64.AppImage](https://github.com/diegorezm/pomolotl/releases/latest/download/pomolotl-linux-x86_64.AppImage) | `chmod +x pomolotl-linux-x86_64.AppImage && ./pomolotl-linux-x86_64.AppImage` |
 
-Outras opções (versão portátil para Windows, `.tar.gz` para outros Linux, Linux ARM64) estão na
+Outras opções (versão portátil `.zip` para Windows e `.tar.gz` para Linux) estão na
 [página de releases](https://github.com/diegorezm/pomolotl/releases/latest).
 
 > **Windows:** se aparecer "O Windows protegeu o computador", clique em *Mais informações* → *Executar assim mesmo*.
 > Isso acontece porque o instalador ainda não é assinado digitalmente.
->
-> **macOS:** na primeira vez, clique com o **botão direito** no Pomolotl → *Abrir* → *Abrir*.
-> O app não é notarizado pela Apple, então o macOS pede essa confirmação uma vez.
 >
 > **Linux:** para ver o ícone na bandeja no GNOME, instale a extensão *AppIndicator* (KDE já funciona direto).
 
