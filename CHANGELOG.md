@@ -3,6 +3,21 @@
 All notable changes to Pomolotl. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] - 2026-12-09
+
+### Fixed
+- **Wayland settings lag:** switched the settings window to a deferred viewport so scrolling,
+  hovering and typing use its own Wayland frame callback instead of waiting on (or repainting) the
+  main window.
+- **Wayland floating mini timer:** closing the main window while the mini timer is open now keeps
+  the mini timer running standalone (`--mini-only`, `app_id = "pomolotl-mini"`) instead of closing
+  both windows.
+- Windows CI clippy warning (`is_wayland` dead code).
+
+### Changed
+- Streamlined release workflow to build Windows (`setup.exe` + portable `.zip`) and Linux x86_64
+  (`AppImage` + `.zsync` + `.tar.gz`) without slow smoke/ARM/signing jobs.
+
 ## [1.1.1] - 2026-12-09
 
 ### Fixed
@@ -99,6 +114,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 First public release: cozy layout with the axolotl, classic ring layout, 8 themes + custom themes as
 TOML files, system tray, notifications, single instance, start with the system.
 
+[1.1.2]: https://github.com/diegorezm/pomolotl/releases/tag/v1.1.2
 [1.1.1]: https://github.com/diegorezm/pomolotl/releases/tag/v1.1.1
 [1.1.0]: https://github.com/diegorezm/pomolotl/releases/tag/v1.1.0
 [1.0.0]: https://github.com/diegorezm/pomolotl/releases/tag/v1.0.0

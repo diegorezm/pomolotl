@@ -4,7 +4,7 @@ use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use egui::{Modifiers, Pos2, Vec2, ViewportBuilder, ViewportCommand, ViewportId, pos2, vec2};
 
@@ -36,6 +36,22 @@ fn mini_viewport() -> ViewportId {
     ViewportId::from_hash_of("pomolotl_mini")
 }
 
+/// Shared state for the deferred settings viewport so scrolling, hovering and
+/// typing inside Settings renders on its own Wayland frame callback without
+/// waiting on (or repainting) the main window.
+struct SettingsBridge {
+    config: Config,
+    themes: Themes,
+    characters: Characters,
+    totals: state::Totals,
+    state: settings_view::State,
+    theme: Theme,
+    back_key: egui::Key,
+    actions: Vec<settings_view::Action>,
+    close_requested: bool,
+    dirty: bool,
+}
+
 pub struct PomolotlApp {
     config: Config,
     /// Last state written to disk, to avoid pointless writes.
@@ -47,6 +63,9 @@ pub struct PomolotlApp {
     /// The settings window is open.
     settings_open: bool,
     settings: settings_view::State,
+    settings_bridge: Option<Arc<Mutex<SettingsBridge>>>,
+    /// Standalone floating mini-timer root window (`--mini-only` on Wayland).
+    mini_only: bool,
     /// Floating timer: its character image, where it was created (kept for
     /// as long as it's open, so egui doesn't fight the user's moves) and when
     /// it was last moved/resized (saved after `MINI_SAVE_DELAY`).
@@ -88,6 +107,7 @@ impl PomolotlApp {
         config: Config,
         listener: Option<TcpListener>,
         start_hidden: bool,
+        mini_only: bool,
         resume_running: bool,
         config_error: Option<String>,
         initial_command: Option<Command>,
@@ -152,6 +172,8 @@ impl PomolotlApp {
             saved: config.clone(),
             config,
             settings_open: false,
+            settings_bridge: None,
+            mini_only,
             mini_image: CharacterImage::default(),
             mini_spawn: None,
             mini_moved_at: None,
@@ -323,6 +345,13 @@ impl PomolotlApp {
         self.character_image.invalidate();
         self.mini_image.invalidate();
         self.settings.thumbnails.clear();
+        if let Some(bridge) = &self.settings_bridge
+            && let Ok(mut b) = bridge.lock()
+        {
+            b.themes = self.themes.clone();
+            b.characters = self.characters.clone();
+            b.state.thumbnails.clear();
+        }
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context, now: Instant) {
@@ -446,20 +475,147 @@ impl PomolotlApp {
     }
 
     fn open_settings(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "linux")]
+        if self.mini_only {
+            self.reopen_main_from_mini("--settings", Instant::now());
+        }
         if self.settings_open {
             ctx.send_viewport_cmd_to(settings_viewport(), ViewportCommand::Focus);
         } else {
+            let theme = self.config.theme(&self.themes);
+            let back_key = Keys::key(&self.config.keys.back, &Keys::default().back);
+            let bridge = SettingsBridge {
+                config: self.config.clone(),
+                themes: self.themes.clone(),
+                characters: self.characters.clone(),
+                totals: self.app_state.totals(state::today()),
+                state: std::mem::take(&mut self.settings),
+                theme,
+                back_key,
+                actions: Vec::new(),
+                close_requested: false,
+                dirty: false,
+            };
+            self.settings_bridge = Some(Arc::new(Mutex::new(bridge)));
             self.settings_open = true;
             self.style_windows_in = 2;
         }
         ctx.request_repaint();
     }
 
-    fn close_settings(&mut self) {
+    fn close_settings(&mut self, ctx: &egui::Context) {
+        if let Some(bridge) = self.settings_bridge.take()
+            && let Ok(mut b) = bridge.lock()
+        {
+            self.settings = std::mem::take(&mut b.state);
+        }
         self.settings.notice = None;
         self.settings_open = false;
+        ctx.send_viewport_cmd_to(settings_viewport(), ViewportCommand::Close);
         self.apply_autostart();
         self.save();
+    }
+
+    /// Pull edits/actions from the deferred settings viewport and push any
+    /// app-side changes (reload, update check, totals) back to it.
+    fn sync_settings_bridge(&mut self, ctx: &egui::Context) {
+        let Some(bridge) = self.settings_bridge.clone() else {
+            return;
+        };
+        let (config_changed, actions, close_requested) = {
+            let Ok(mut b) = bridge.lock() else {
+                return;
+            };
+            let config_changed = if b.dirty {
+                b.dirty = false;
+                Some(b.config.clone())
+            } else {
+                None
+            };
+            let actions = std::mem::take(&mut b.actions);
+            let close = b.close_requested;
+            b.close_requested = false;
+            self.settings.export_name = b.state.export_name.clone();
+            (config_changed, actions, close)
+        };
+        if let Some(cfg) = config_changed {
+            self.config = cfg;
+        }
+        for action in actions {
+            self.apply_settings_action(ctx, action);
+        }
+        if close_requested {
+            self.close_settings(ctx);
+            return;
+        }
+        if let Ok(mut b) = bridge.lock() {
+            let theme = self.config.theme(&self.themes);
+            let back_key = Keys::key(&self.config.keys.back, &Keys::default().back);
+            let totals = self.app_state.totals(state::today());
+            let mut changed = false;
+            if b.config != self.config {
+                b.config = self.config.clone();
+                changed = true;
+            }
+            if b.theme != theme {
+                b.theme = theme;
+                changed = true;
+            }
+            if b.back_key != back_key {
+                b.back_key = back_key;
+                changed = true;
+            }
+            if b.totals != totals {
+                b.totals = totals;
+                changed = true;
+            }
+            if b.state.notice != self.settings.notice {
+                b.state.notice = self.settings.notice.clone();
+                changed = true;
+            }
+            if b.state.system_error != self.settings.system_error {
+                b.state.system_error = self.settings.system_error.clone();
+                changed = true;
+            }
+            if b.state.config_error != self.settings.config_error {
+                b.state.config_error = self.settings.config_error.clone();
+                changed = true;
+            }
+            if b.state.update != self.settings.update {
+                b.state.update = self.settings.update.clone();
+                changed = true;
+            }
+            if b.state.update_status != self.settings.update_status {
+                b.state.update_status = self.settings.update_status.clone();
+                changed = true;
+            }
+            if changed {
+                b.themes = self.themes.clone();
+                b.characters = self.characters.clone();
+                ctx.request_repaint_of(settings_viewport());
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn reopen_main_from_mini(&mut self, flag: &str, now: Instant) -> ! {
+        self.apply_autostart();
+        self.save();
+        self.save_state(now);
+        let running = self.timer.is_running();
+        self.tray = None;
+        crate::daemon::reopen_gui(flag, running)
+    }
+
+    fn close_mini_only(&mut self, ctx: &egui::Context, now: Instant) {
+        self.remember_window_size(ctx);
+        self.config.mini.enabled = false;
+        self.save();
+        if self.tray.is_some() && self.config.behavior.close_to_tray {
+            self.hide_to_tray(ctx, now);
+        } else {
+            self.quit();
+        }
     }
 
     fn toggle_mini(&mut self) {
@@ -487,8 +643,13 @@ impl PomolotlApp {
         if system::is_wayland() {
             let running = self.timer.is_running();
             self.tray = None;
-            if let Err(e) = crate::daemon::enter_daemon(running) {
-                eprintln!("pomolotl: failed to enter tray daemon: {e}");
+            let res = if !self.mini_only && self.config.mini.enabled {
+                crate::daemon::enter_mini_only(running)
+            } else {
+                crate::daemon::enter_daemon(running)
+            };
+            if let Err(e) = res {
+                eprintln!("pomolotl: failed to switch window mode: {e}");
                 self.quit();
             }
             return;
@@ -509,8 +670,18 @@ impl PomolotlApp {
     fn handle_commands(&mut self, ctx: &egui::Context, now: Instant) {
         while let Ok(cmd) = self.commands.1.try_recv() {
             match cmd {
-                Command::ShowWindow => self.set_window_visible(ctx, true),
+                Command::ShowWindow => {
+                    #[cfg(target_os = "linux")]
+                    if self.mini_only {
+                        self.reopen_main_from_mini("--show", now);
+                    }
+                    self.set_window_visible(ctx, true);
+                }
                 Command::ToggleWindow => {
+                    #[cfg(target_os = "linux")]
+                    if self.mini_only {
+                        self.reopen_main_from_mini("--show", now);
+                    }
                     if self.window_visible && self.tray.is_some() {
                         self.remember_window_size(ctx);
                         self.hide_to_tray(ctx, now);
@@ -528,7 +699,13 @@ impl PomolotlApp {
                 Command::SwitchTo(p) => {
                     self.apply_timer_action(ctx, timer_view::Action::SwitchTo(p), now)
                 }
-                Command::ToggleMini => self.toggle_mini(),
+                Command::ToggleMini => {
+                    if self.mini_only {
+                        self.close_mini_only(ctx, now);
+                    } else {
+                        self.toggle_mini();
+                    }
+                }
                 Command::OpenSettings => self.open_settings(ctx),
                 Command::Quit => self.quit(),
                 Command::ReloadConfig => self.reload_config(),
@@ -605,8 +782,15 @@ impl PomolotlApp {
         // OS logical points, which is what `with_inner_size` expects.
         let zoom = ctx.zoom_factor();
         if let Some(rect) = ctx.input(|i| i.viewport().inner_rect) {
-            self.config.window.width = (rect.width() * zoom).round();
-            self.config.window.height = (rect.height() * zoom).round();
+            let w = (rect.width() * zoom).round();
+            let h = (rect.height() * zoom).round();
+            if self.mini_only {
+                self.config.mini.width = w;
+                self.config.mini.height = h;
+            } else {
+                self.config.window.width = w;
+                self.config.window.height = h;
+            }
         }
     }
 
@@ -664,7 +848,7 @@ impl PomolotlApp {
             tooltip,
             progress: self.timer.progress(now),
             running: self.timer.is_running(),
-            window_visible: self.window_visible,
+            window_visible: self.window_visible && !self.mini_only,
             accent: self.config.theme(&self.themes).accent(phase),
         };
         if let Some(tray) = &mut self.tray {
@@ -700,7 +884,7 @@ impl PomolotlApp {
             self.applied_theme = Some((theme, scale));
         }
 
-        let on_top = self.config.behavior.always_on_top;
+        let on_top = self.mini_only || self.config.behavior.always_on_top;
         if self.applied_on_top != Some(on_top) {
             let level = if on_top {
                 egui::WindowLevel::AlwaysOnTop
@@ -719,6 +903,9 @@ impl PomolotlApp {
     }
 
     fn update_title(&mut self, ctx: &egui::Context, now: Instant) {
+        if self.mini_only {
+            return;
+        }
         let title = if self.config.behavior.time_in_title && !self.timer.is_pristine() {
             format!(
                 "{} · {}",
@@ -837,43 +1024,56 @@ impl PomolotlApp {
         }
     }
 
-    /// The settings window (its own OS window, drawn in this pass).
-    fn settings_window(&mut self, ctx: &egui::Context, theme: &Theme) {
+    /// The settings window (deferred viewport: renders on its own Wayland
+    /// frame callback without waiting on or repainting the main window).
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        let Some(bridge) = self.settings_bridge.clone() else {
+            return;
+        };
         let builder = ViewportBuilder::default()
             .with_title(format!("Pomolotl · {}", tr().settings))
             .with_app_id("pomolotl-settings")
             .with_icon(self.icon.clone())
             .with_inner_size([900.0, 680.0])
             .with_min_inner_size([680.0, 460.0]);
-        let totals = self.app_state.totals(state::today());
-        let back = Keys::key(&self.config.keys.back, &Keys::default().back);
-        let mut close = false;
-        let action = ctx.show_viewport_immediate(settings_viewport(), builder, |ui, _| {
-            close = ui.input(|i| i.viewport().close_requested());
+        ctx.show_viewport_deferred(settings_viewport(), builder, move |ui, _| {
+            let Ok(mut b) = bridge.lock() else {
+                return;
+            };
+            let mut close = ui.input(|i| i.viewport().close_requested());
             // Esc clears the search first, then closes the window.
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, back)) {
-                if self.settings.query.is_empty() {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, b.back_key)) {
+                if b.state.query.is_empty() {
                     close = true;
                 } else {
-                    self.settings.query.clear();
+                    b.state.query.clear();
                 }
             }
-            settings_view::show(
-                ui,
-                &mut self.config,
-                &self.themes,
-                &self.characters,
-                &totals,
-                &mut self.settings,
+            let before = b.config.clone();
+            let SettingsBridge {
+                config,
+                themes,
+                characters,
+                totals,
+                state,
                 theme,
-            )
+                ..
+            } = &mut *b;
+            let action = settings_view::show(ui, config, themes, characters, totals, state, theme);
+            let config_changed = b.config != before;
+            if config_changed {
+                b.dirty = true;
+            }
+            if let Some(a) = action {
+                b.actions.push(a);
+            }
+            if close {
+                b.close_requested = true;
+            }
+            if config_changed || action.is_some() || close {
+                ui.ctx().request_repaint_of(ViewportId::ROOT);
+            }
         });
-        if let Some(a) = action {
-            self.apply_settings_action(ctx, a);
-        }
-        if close {
-            self.close_settings();
-        }
     }
 
     /// The floating timer: borderless, always on top, moved/resized by the user.
@@ -989,6 +1189,7 @@ fn mini_corner(ctx: &egui::Context, size: Vec2) -> Pos2 {
 impl eframe::App for PomolotlApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = Instant::now();
+        self.sync_settings_bridge(ctx);
         self.handle_commands(ctx, now);
         self.timer.sync_settings(&self.config.timer);
         if let Some(event) = self.timer.tick(now, &self.config.timer) {
@@ -1020,6 +1221,48 @@ impl eframe::App for PomolotlApp {
         self.sync_environment(&ctx);
         self.handle_shortcuts(&ctx, now);
 
+        let theme = self.config.theme(&self.themes);
+        if self.mini_only {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.close_mini_only(&ctx, now);
+                return;
+            }
+            let action = egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(theme.background))
+                .show(ui, |ui| {
+                    mini_view::show(
+                        ui,
+                        mini_view::Inputs {
+                            timer: &self.timer,
+                            config: &self.config,
+                            theme: &theme,
+                            character: self.characters.get(&self.config.appearance.character),
+                            image: &mut self.mini_image,
+                            now,
+                        },
+                    )
+                })
+                .inner;
+            match action {
+                Some(mini_view::Action::Toggle) => {
+                    self.apply_timer_action(&ctx, timer_view::Action::Toggle, now)
+                }
+                Some(mini_view::Action::Skip) => {
+                    self.apply_timer_action(&ctx, timer_view::Action::Skip, now)
+                }
+                Some(mini_view::Action::OpenMain) => {
+                    #[cfg(target_os = "linux")]
+                    self.reopen_main_from_mini("--show", now);
+                    #[cfg(not(target_os = "linux"))]
+                    self.set_window_visible(&ctx, true);
+                }
+                Some(mini_view::Action::Close) => self.close_mini_only(&ctx, now),
+                None => {}
+            }
+            return;
+        }
+
         if ctx.input(|i| i.viewport().close_requested()) {
             self.remember_window_size(&ctx);
             if self.tray.is_some() && self.config.behavior.close_to_tray {
@@ -1030,7 +1273,6 @@ impl eframe::App for PomolotlApp {
             }
         }
 
-        let theme = self.config.theme(&self.themes);
         let cozy = self.config.appearance.layout == Layout::Cozy;
         // The cozy view applies its own padding.
         let frame = egui::Frame::new()
@@ -1063,7 +1305,7 @@ impl eframe::App for PomolotlApp {
         // Other windows, drawn in this same pass (they keep the app drawing
         // even while the main window is hidden in the tray).
         if self.settings_open {
-            self.settings_window(&ctx, &theme);
+            self.settings_window(&ctx);
         }
         self.mini_window(&ctx, &theme, now);
         if self.style_windows_in > 0 {

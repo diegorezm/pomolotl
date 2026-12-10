@@ -74,9 +74,14 @@ fn main() -> eframe::Result {
     system::init();
 
     let daemon_flag = std::env::args().any(|a| a == "--daemon");
+    let mini_only = std::env::args().any(|a| a == "--mini-only");
     let resume_running = std::env::args().any(|a| a == "--resume-running");
-    let explicit_open =
-        std::env::args().any(|a| matches!(a.as_str(), "--show" | "--settings" | "--mini"));
+    let explicit_open = std::env::args().any(|a| {
+        matches!(
+            a.as_str(),
+            "--show" | "--settings" | "--mini" | "--mini-only"
+        )
+    });
     // `--hidden` is what the autostart entry passes.
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut start_hidden = config.behavior.tray
@@ -104,22 +109,39 @@ fn main() -> eframe::Result {
     }
 
     let icon = std::sync::Arc::new(window_icon());
-    let viewport = egui::ViewportBuilder::default()
-        .with_title("Pomolotl")
-        .with_app_id("pomolotl")
-        .with_icon(icon.clone())
-        .with_visible(!start_hidden)
-        .with_inner_size([
-            config.window.width.max(config::Window::MIN_SIZE[0]),
-            config.window.height.max(config::Window::MIN_SIZE[1]),
-        ])
-        .with_min_inner_size(config::Window::MIN_SIZE);
+    let viewport = if mini_only {
+        egui::ViewportBuilder::default()
+            .with_title("Pomolotl · Mini")
+            .with_app_id("pomolotl-mini")
+            .with_icon(icon.clone())
+            .with_decorations(false)
+            .with_resizable(true)
+            .with_taskbar(false)
+            .with_window_level(egui::WindowLevel::AlwaysOnTop)
+            .with_inner_size([
+                config.mini.width.max(config::Mini::MIN_SIZE[0]),
+                config.mini.height.max(config::Mini::MIN_SIZE[1]),
+            ])
+            .with_min_inner_size(config::Mini::MIN_SIZE)
+    } else {
+        egui::ViewportBuilder::default()
+            .with_title("Pomolotl")
+            .with_app_id("pomolotl")
+            .with_icon(icon.clone())
+            .with_visible(!start_hidden)
+            .with_inner_size([
+                config.window.width.max(config::Window::MIN_SIZE[0]),
+                config.window.height.max(config::Window::MIN_SIZE[1]),
+            ])
+            .with_min_inner_size(config::Window::MIN_SIZE)
+    };
 
     // Handed to the app by whichever renderer manages to start.
     let startup = Rc::new(RefCell::new(Some(Startup {
         config,
         listener,
         start_hidden,
+        mini_only,
         resume_running,
         config_error,
         initial_command,
@@ -154,6 +176,7 @@ struct Startup {
     config: config::Config,
     listener: Option<TcpListener>,
     start_hidden: bool,
+    mini_only: bool,
     resume_running: bool,
     config_error: Option<String>,
     initial_command: Option<command::Command>,
@@ -184,6 +207,7 @@ fn run(
                 s.config,
                 s.listener,
                 s.start_hidden,
+                s.mini_only,
                 s.resume_running,
                 s.config_error,
                 s.initial_command,

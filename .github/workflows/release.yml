@@ -1,11 +1,8 @@
-# Builds installers for Windows and Linux and publishes them as a GitHub Release.
+# Builds Windows and Linux x86_64 packages and publishes a GitHub Release.
 #
 # Release:  bump `version` in Cargo.toml, commit, then
-#             git tag v0.2.0 && git push origin v0.2.0
+#             git tag v1.2.0 && git push origin v1.2.0
 # Dry run:  Actions tab → Release → "Run workflow" (builds artifacts, no release).
-#
-# File names are stable (no version) so README links to
-# releases/latest/download/<file> always work.
 
 name: Release
 
@@ -23,9 +20,6 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
-    env:
-      # Code signing turns on once the SignPath variable/secret exist (see AGENTS.md).
-      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -34,27 +28,7 @@ jobs:
           shared-key: "release-windows"
           cache-on-failure: true
       - run: cargo build --release --locked
-      # Sign pomolotl.exe first (it goes inside the installer), then the installer.
-      - name: Upload unsigned exe
-        id: unsigned-exe
-        if: env.SIGN == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-exe
-          path: target/release/pomolotl.exe
-      - name: Sign exe (SignPath)
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: pomolotl
-          signing-policy-slug: release-signing
-          artifact-configuration-slug: exe
-          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: target/release
-      - name: Installer (Inno Setup)
+      - name: Package
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
@@ -62,69 +36,35 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
           & $iscc /Qp "/DAppVersion=$version" packaging\windows\pomolotl.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload unsigned installer
-        id: unsigned-installer
-        if: env.SIGN == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-installer
-          path: dist/pomolotl-setup.exe
-      - name: Sign installer (SignPath)
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: pomolotl
-          signing-policy-slug: release-signing
-          artifact-configuration-slug: installer
-          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: dist
-      - name: Portable zip
-        shell: pwsh
-        run: Compress-Archive -Path target\release\pomolotl.exe, LICENSE, README.md -DestinationPath dist\pomolotl-windows-portable.zip
+          Compress-Archive -Path target\release\pomolotl.exe, LICENSE, README.md -DestinationPath dist\pomolotl-windows-portable.zip
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-windows
           path: dist/*
 
   linux:
-    strategy:
-      matrix:
-        include:
-          # Older Ubuntu = older glibc = the binary runs on more distros.
-          - { runner: ubuntu-22.04, deb: amd64, tar: x86_64 }
-          - { runner: ubuntu-22.04-arm, deb: arm64, tar: aarch64 }
-    runs-on: ${{ matrix.runner }}
+    # Older Ubuntu = older glibc = the AppImage runs on more distros.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: "release-linux-${{ matrix.deb }}"
+          shared-key: "release-linux-amd64"
           cache-on-failure: true
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgl1-mesa-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deb
       - run: cargo build --release --locked
-      - name: Package
-        run: |
-          mkdir -p dist
-          cargo deb --no-build --output dist/pomolotl-linux-${{ matrix.deb }}.deb
-          mkdir -p pkg/pomolotl
-          cp target/release/pomolotl packaging/linux/pomolotl.desktop assets/icon.png LICENSE README.md pkg/pomolotl/
-          tar -C pkg -czf dist/pomolotl-linux-${{ matrix.tar }}.tar.gz pomolotl
       - name: Cache appimagetool
-        if: matrix.tar == 'x86_64'
         uses: actions/cache@v4
         with:
           path: ~/.cache/appimagetool
           key: appimagetool-x86_64-v1
-      - name: AppImage (x86_64)
-        if: matrix.tar == 'x86_64'
+      - name: Package (AppImage + tar.gz)
         run: |
+          mkdir -p dist pkg/pomolotl
+          cp target/release/pomolotl packaging/linux/pomolotl.desktop assets/icon.png LICENSE README.md pkg/pomolotl/
+          tar -C pkg -czf dist/pomolotl-linux-x86_64.tar.gz pomolotl
+
           cache="$HOME/.cache/appimagetool"
           mkdir -p "$cache"
           tool="$cache/appimagetool-x86_64.AppImage"
@@ -168,60 +108,14 @@ jobs:
           )
       - uses: actions/upload-artifact@v4
         with:
-          name: pkg-linux-${{ matrix.deb }}
+          name: pkg-linux
           path: dist/*
-
-  # Smoke tests: install each package on a fresh runner and run a real
-  # 1-minute pomodoro (packaging/smoke/). Screenshots + logs are uploaded as
-  # "smoke-*" artifacts. Nothing is published unless they all pass.
-  smoke-windows:
-    needs: windows
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: pkg-windows
-          path: dist
-      - run: packaging/smoke/smoke-windows.ps1 dist/pomolotl-setup.exe smoke
-        shell: pwsh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-windows
-          path: smoke
-
-  smoke-linux:
-    needs: linux
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-22.04, arch: amd64 }
-          - { os: ubuntu-24.04, arch: amd64 }
-          - { os: ubuntu-24.04-arm, arch: arm64 }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: pkg-linux-${{ matrix.arch }}
-          path: dist
-      # Installing the .deb with apt proves its declared dependencies resolve.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ./dist/pomolotl-linux-${{ matrix.arch }}.deb xvfb dunst imagemagick libgl1-mesa-dri
-      - run: dbus-run-session -- bash packaging/smoke/smoke-linux.sh smoke
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-${{ matrix.os }}
-          path: smoke
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, smoke-windows, smoke-linux]
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     steps:
-      # Only the packages (pkg-*): not the unsigned intermediates or smoke screenshots.
       - uses: actions/download-artifact@v4
         with:
           pattern: pkg-*

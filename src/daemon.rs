@@ -38,8 +38,18 @@ pub fn enter_daemon(running: bool) -> Result<(), String> {
     }
 }
 
-/// Replace the daemon process with the GUI window (never returns).
-fn reopen_gui(flag: &str, running: bool) -> ! {
+/// Replace the current process with a standalone floating mini-timer window.
+/// Used on Wayland when closing the main window while the mini timer is open.
+pub fn enter_mini_only(running: bool) -> Result<(), String> {
+    if running {
+        exec_self(&["--mini-only", "--resume-running"])
+    } else {
+        exec_self(&["--mini-only"])
+    }
+}
+
+/// Replace the current process with the full GUI window (never returns).
+pub fn reopen_gui(flag: &str, running: bool) -> ! {
     let err = if running {
         exec_self(&[flag, "--resume-running"])
     } else {
@@ -136,6 +146,15 @@ pub fn run(
                     drop(ticker);
                     drop(tray);
                     reopen_gui(flag, running);
+                }
+                Control::OpenMiniOnly => {
+                    config.mini.enabled = true;
+                    let _ = config.save();
+                    save_state(&mut app_state, &timer, now);
+                    let running = timer.is_running();
+                    drop(ticker);
+                    drop(tray);
+                    reopen_gui("--mini-only", running);
                 }
                 Control::Quit => {
                     save_state(&mut app_state, &timer, now);
@@ -253,6 +272,7 @@ pub fn run(
 enum Control {
     Continue,
     ReopenGui(&'static str),
+    OpenMiniOnly,
     Quit,
 }
 
@@ -272,7 +292,7 @@ fn handle_command(
     match cmd {
         Command::ShowWindow | Command::ToggleWindow => return Control::ReopenGui("--show"),
         Command::OpenSettings => return Control::ReopenGui("--settings"),
-        Command::ToggleMini => return Control::ReopenGui("--mini"),
+        Command::ToggleMini => return Control::OpenMiniOnly,
         Command::Quit => return Control::Quit,
         Command::ToggleTimer => {
             if timer.is_running() {
