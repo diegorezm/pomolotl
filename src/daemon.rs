@@ -333,6 +333,7 @@ fn handle_command(
             label,
             meta,
             start_focus,
+            show_window,
         } => {
             if label.is_some() || meta.is_some() {
                 *session_label = label;
@@ -349,6 +350,9 @@ fn handle_command(
                 }
             } else {
                 save_state(app_state, timer, session_label, session_meta, now);
+            }
+            if show_window {
+                return Control::ReopenGui("--show");
             }
         }
         Command::ClearContext => {

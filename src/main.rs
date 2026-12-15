@@ -78,7 +78,13 @@ fn main() -> eframe::Result {
     let daemon_flag = std::env::args().any(|a| a == "--daemon");
     let mini_only = std::env::args().any(|a| a == "--mini-only");
     let resume_running = std::env::args().any(|a| a == "--resume-running");
-    let explicit_open = std::env::args().any(|a| {
+    let explicit_open = matches!(
+        initial_command,
+        Some(command::Command::SetContext {
+            show_window: true,
+            ..
+        })
+    ) || std::env::args().any(|a| {
         matches!(
             a.as_str(),
             "--show" | "--settings" | "--mini" | "--mini-only"

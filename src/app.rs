@@ -724,6 +724,7 @@ impl PomolotlApp {
                     label,
                     meta,
                     start_focus,
+                    show_window,
                 } => {
                     if label.is_some() || meta.is_some() {
                         self.session_label = label;
@@ -742,6 +743,14 @@ impl PomolotlApp {
                         }
                     } else {
                         self.save_state(now);
+                    }
+                    if show_window {
+                        if self.mini_only {
+                            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+                            ctx.send_viewport_cmd(ViewportCommand::Focus);
+                        } else {
+                            self.set_window_visible(ctx, true);
+                        }
                     }
                 }
                 Command::ClearContext => {

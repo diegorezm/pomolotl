@@ -116,15 +116,16 @@ pub fn parse(raw: &str) -> Option<Command> {
     let verb = path.trim_matches('/').to_ascii_lowercase();
     match verb.as_str() {
         "start" => {
-            let (label, meta) = query.map(parse_query).unwrap_or((None, None));
+            let (label, meta, silent) = query.map(parse_query).unwrap_or((None, None, false));
             Some(Command::SetContext {
                 label,
                 meta,
                 start_focus: true,
+                show_window: !silent,
             })
         }
         "set" => {
-            let (label, meta) = query.map(parse_query).unwrap_or((None, None));
+            let (label, meta, _) = query.map(parse_query).unwrap_or((None, None, false));
             if label.is_none() && meta.is_none() {
                 Some(Command::ClearContext)
             } else {
@@ -132,6 +133,7 @@ pub fn parse(raw: &str) -> Option<Command> {
                     label,
                     meta,
                     start_focus: false,
+                    show_window: false,
                 })
             }
         }
@@ -145,9 +147,10 @@ pub fn parse(raw: &str) -> Option<Command> {
     }
 }
 
-fn parse_query(query: &str) -> (Option<String>, Option<String>) {
+fn parse_query(query: &str) -> (Option<String>, Option<String>, bool) {
     let mut label = None;
     let mut meta = None;
+    let mut silent = false;
     for pair in query.split('&') {
         if pair.is_empty() {
             continue;
@@ -156,10 +159,11 @@ fn parse_query(query: &str) -> (Option<String>, Option<String>) {
         match k {
             "label" => label = sanitize_field(&percent_decode(v), MAX_LABEL_CHARS),
             "meta" => meta = sanitize_field(&percent_decode(v), MAX_META_CHARS),
+            "silent" => silent = matches!(v, "1" | "true"),
             _ => {}
         }
     }
-    (label, meta)
+    (label, meta, silent)
 }
 
 #[cfg(test)]
@@ -175,6 +179,7 @@ mod tests {
                 label: Some("Direito Constitucional · Controle".into()),
                 meta: Some("exam=1&subject=2".into()),
                 start_focus: true,
+                show_window: true,
             })
         );
     }
@@ -187,6 +192,16 @@ mod tests {
                 label: None,
                 meta: None,
                 start_focus: true,
+                show_window: true,
+            })
+        );
+        assert_eq!(
+            parse("pomolotl://start?silent=1"),
+            Some(Command::SetContext {
+                label: None,
+                meta: None,
+                start_focus: true,
+                show_window: false,
             })
         );
         assert_eq!(parse("pomolotl://clear"), Some(Command::ClearContext));
@@ -208,11 +223,13 @@ mod tests {
             label,
             meta,
             start_focus,
+            show_window,
         }) = parse(&uri)
         else {
             panic!("expected SetContext");
         };
         assert!(!start_focus);
+        assert!(!show_window);
         assert_eq!(label.unwrap().chars().count(), MAX_LABEL_CHARS);
         assert_eq!(meta.unwrap().chars().count(), MAX_META_CHARS);
     }
@@ -226,6 +243,7 @@ mod tests {
                 label: Some("Português · Crase".into()),
                 meta: Some("exam=1&topic=2".into()),
                 start_focus: true,
+                show_window: true,
             })
         );
     }

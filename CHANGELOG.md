@@ -3,6 +3,14 @@
 All notable changes to Pomolotl. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-15
+
+### Fixed
+- **`pomolotl://start` brings Pomolotl to front:** invoking `pomolotl://start` while minimized,
+  hidden in the tray, running in the Wayland headless daemon, or starting with `start_hidden = true`
+  now opens and focuses the window (or focuses the floating mini timer when already in mini-only
+  mode). Pass `silent=1` to keep background behavior for scripts.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added

@@ -16,11 +16,12 @@ pub enum Command {
     Skip,
     Reset,
     SwitchTo(Phase),
-    /// Set active session context (`label` and `meta`), optionally switching to focus and starting.
+    /// Set active session context (`label` and `meta`), optionally switching to focus, starting, and showing the window.
     SetContext {
         label: Option<String>,
         meta: Option<String>,
         start_focus: bool,
+        show_window: bool,
     },
     /// Clear active session context (`label` and `meta`).
     ClearContext,
