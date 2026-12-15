@@ -18,6 +18,7 @@ pub enum Action {
     Reset,
     Skip,
     SwitchTo(Phase),
+    ClearContext,
     OpenSettings,
     ToggleMini,
 }
@@ -50,6 +51,7 @@ pub fn show(
     config: &Config,
     theme: &Theme,
     anim: &RingAnim,
+    label: Option<&str>,
     now: Instant,
 ) -> Option<Action> {
     let mut action = None;
@@ -108,10 +110,24 @@ pub fn show(
         action = Some(Action::ToggleMini);
     }
 
+    // --- Optional session context pill ------------------------------------
+    let ring_top = if let Some(ctx_label) = label {
+        let pill_area = Rect::from_min_size(
+            pos2(full.left(), top.bottom() + 6.0),
+            vec2(full.width(), 22.0),
+        );
+        if widgets::context_pill(ui, pill_area, ctx_label, theme, tr().clear_label) {
+            action = Some(Action::ClearContext);
+        }
+        pill_area.bottom() + 6.0
+    } else {
+        top.bottom() + 8.0
+    };
+
     // --- Ring ------------------------------------------------------------
     let controls_h = 96.0;
     let area = Rect::from_min_max(
-        pos2(full.left(), top.bottom() + 8.0),
+        pos2(full.left(), ring_top),
         pos2(full.right(), full.bottom() - controls_h),
     );
     let thickness = config.appearance.ring_thickness;

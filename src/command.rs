@@ -16,6 +16,14 @@ pub enum Command {
     Skip,
     Reset,
     SwitchTo(Phase),
+    /// Set active session context (`label` and `meta`), optionally switching to focus and starting.
+    SetContext {
+        label: Option<String>,
+        meta: Option<String>,
+        start_focus: bool,
+    },
+    /// Clear active session context (`label` and `meta`).
+    ClearContext,
     /// Show / hide the floating timer.
     ToggleMini,
     OpenSettings,

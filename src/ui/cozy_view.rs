@@ -29,6 +29,7 @@ pub struct Inputs<'a> {
     pub anim: &'a RingAnim,
     pub character: Option<&'a Character>,
     pub image: &'a mut CharacterImage,
+    pub label: Option<&'a str>,
     pub now: Instant,
 }
 
@@ -40,6 +41,7 @@ pub fn show(ui: &mut Ui, input: Inputs<'_>) -> Option<Action> {
         anim,
         character,
         image,
+        label,
         now,
     } = input;
     let mut action = None;
@@ -121,6 +123,20 @@ pub fn show(ui: &mut Ui, input: Inputs<'_>) -> Option<Action> {
         action = Some(Action::ToggleMini);
     }
 
+    // --- Optional session context pill ------------------------------------
+    let char_top = if let Some(ctx_label) = label {
+        let pill_area = Rect::from_min_size(
+            pos2(inner.left(), top.bottom() + 6.0),
+            vec2(inner.width(), 22.0),
+        );
+        if widgets::context_pill(ui, pill_area, ctx_label, theme, tr().clear_label) {
+            action = Some(Action::ClearContext);
+        }
+        pill_area.bottom() + 6.0
+    } else {
+        top.bottom() + 8.0
+    };
+
     // --- Vertical budget ---------------------------------------------------
     let controls_h = 48.0;
     let time_size = (inner.height() * 0.13).clamp(30.0, 72.0);
@@ -132,7 +148,7 @@ pub fn show(ui: &mut Ui, input: Inputs<'_>) -> Option<Action> {
     };
     let below_char = time_size * 1.05 + 10.0 + bar_h + dots_h + 10.0 + controls_h;
     let char_area = Rect::from_min_max(
-        pos2(inner.left(), top.bottom() + 8.0),
+        pos2(inner.left(), char_top),
         pos2(inner.right(), inner.bottom() - below_char),
     );
 

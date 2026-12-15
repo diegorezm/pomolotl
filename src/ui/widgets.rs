@@ -221,3 +221,93 @@ pub fn pill(ui: &mut Ui, text: &str, selected: bool, accent: Color32, theme: &Th
     )
     .on_hover_cursor(CursorIcon::PointingHand)
 }
+
+/// Subtle pill showing the active session label with truncation and a clear `×` button.
+/// Returns `true` when the clear button is clicked.
+pub fn context_pill(ui: &mut Ui, area: Rect, label: &str, theme: &Theme, clear_hint: &str) -> bool {
+    let font = egui::FontId::proportional(11.5);
+    let pad_l = 10.0;
+    let close_size = 16.0;
+    let pad_r = 4.0;
+    let gap = 4.0;
+    let max_pill_w = area.width().min(320.0);
+    let max_text_w = (max_pill_w - pad_l - gap - close_size - pad_r).max(20.0);
+
+    let (display, text_w) = truncate_to_width(ui, label, &font, max_text_w);
+    let pill_w = (pad_l + text_w + gap + close_size + pad_r).min(max_pill_w);
+    let pill_h = 22.0_f32.min(area.height());
+    let pill_rect = Rect::from_center_size(area.center(), vec2(pill_w, pill_h));
+
+    let bg = mix(theme.background, theme.surface, 0.85);
+    let border = mix(theme.background, theme.text, 0.16);
+    let painter = ui.painter();
+    painter.rect(
+        pill_rect,
+        CornerRadius::same(255),
+        bg,
+        Stroke::new(1.0, border),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        pos2(pill_rect.left() + pad_l, pill_rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        &display,
+        font,
+        theme.muted,
+    );
+    if display != label {
+        ui.interact(
+            Rect::from_min_max(
+                pill_rect.min,
+                pos2(pill_rect.right() - close_size - pad_r, pill_rect.bottom()),
+            ),
+            ui.make_persistent_id("context_pill_label"),
+            Sense::hover(),
+        )
+        .on_hover_text(label);
+    }
+
+    let close_rect = Rect::from_center_size(
+        pos2(
+            pill_rect.right() - pad_r - close_size / 2.0,
+            pill_rect.center().y,
+        ),
+        vec2(close_size, close_size),
+    );
+    icon_button(
+        ui,
+        close_rect,
+        Icon::Close,
+        theme.muted,
+        Color32::TRANSPARENT,
+    )
+    .on_hover_text(clear_hint)
+    .clicked()
+}
+
+pub fn truncate_to_width(
+    ui: &mut Ui,
+    text: &str,
+    font: &egui::FontId,
+    max_w: f32,
+) -> (String, f32) {
+    let measure = |s: &str| -> f32 {
+        ui.fonts_mut(|f| f.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE))
+            .size()
+            .x
+    };
+    let full_w = measure(text);
+    if full_w <= max_w {
+        return (text.to_owned(), full_w);
+    }
+    let mut chars: Vec<char> = text.chars().collect();
+    while !chars.is_empty() {
+        chars.pop();
+        let candidate = format!("{}…", chars.iter().collect::<String>().trim_end());
+        let w = measure(&candidate);
+        if w <= max_w {
+            return (candidate, w);
+        }
+    }
+    ("…".to_owned(), measure("…"))
+}

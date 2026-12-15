@@ -17,10 +17,11 @@ use crate::timer::{Phase, Timer, format_remaining};
 const ADDR: &str = "127.0.0.1:47613";
 const PREFIX: &str = "pomolotl:";
 const ACK: &[u8] = b"pomolotl:ok";
+const MAX_VERB_BYTES: usize = 2048;
 
 /// Documented command-line flags (checked against `docs.rs` in tests).
 #[cfg(test)]
-pub const FLAGS: [(&str, &str); 13] = [
+pub const FLAGS: [(&str, &str); 16] = [
     ("--show", "show"),
     ("--toggle-window", "toggle-window"),
     ("--toggle", "toggle"),
@@ -29,6 +30,9 @@ pub const FLAGS: [(&str, &str); 13] = [
     ("--skip", "skip"),
     ("--reset", "reset"),
     ("--phase <phase>", "phase:focus"),
+    ("--label <text>", "uri:pomolotl://set?label=text"),
+    ("--meta <text>", "uri:pomolotl://set?meta=text"),
+    ("--clear-label", "uri:pomolotl://clear"),
     ("--mini", "mini"),
     ("--settings", "settings"),
     ("--status [--json]", "status"),
@@ -57,6 +61,11 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> CliAction {
     let args: Vec<String> = args.into_iter().skip(1).collect();
     let json = args.iter().any(|a| a == "--json");
 
+    let mut label: Option<String> = None;
+    let mut meta: Option<String> = None;
+    let mut clear_label = false;
+    let mut start = false;
+
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -68,13 +77,32 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> CliAction {
             "--show" => return CliAction::Send("show".into()),
             "--toggle-window" => return CliAction::Send("toggle-window".into()),
             "--toggle" => return CliAction::Send("toggle".into()),
-            "--start" => return CliAction::Send("start".into()),
+            "--start" => start = true,
             "--pause" => return CliAction::Send("pause".into()),
             "--skip" => return CliAction::Send("skip".into()),
             "--reset" => return CliAction::Send("reset".into()),
             "--mini" => return CliAction::Send("mini".into()),
             "--settings" => return CliAction::Send("settings".into()),
             "--quit" => return CliAction::Send("quit".into()),
+            "--clear-label" => clear_label = true,
+            "--label" => {
+                if let Some(next) = args.get(i + 1) {
+                    label = Some(next.clone());
+                }
+                i += 1;
+            }
+            _ if a.starts_with("--label=") => {
+                label = Some(a["--label=".len()..].to_owned());
+            }
+            "--meta" => {
+                if let Some(next) = args.get(i + 1) {
+                    meta = Some(next.clone());
+                }
+                i += 1;
+            }
+            _ if a.starts_with("--meta=") => {
+                meta = Some(a["--meta=".len()..].to_owned());
+            }
             "--phase" => {
                 if let Some(next) = args.get(i + 1)
                     && let Some(verb) = phase_verb(next)
@@ -88,9 +116,24 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> CliAction {
                     return CliAction::Send(verb.into());
                 }
             }
+            _ if crate::uri::is_pomolotl_uri(a) => {
+                return CliAction::Send(format!("uri:{}", crate::uri::sanitize_line(a)));
+            }
             _ => {}
         }
         i += 1;
+    }
+
+    if clear_label {
+        return CliAction::Send("uri:pomolotl://clear".into());
+    }
+    if label.is_some() || meta.is_some() {
+        let verb = if start { "start" } else { "set" };
+        let uri = crate::uri::build_uri(verb, label.as_deref(), meta.as_deref());
+        return CliAction::Send(format!("uri:{uri}"));
+    }
+    if start {
+        return CliAction::Send("start".into());
     }
     CliAction::Send("show".into())
 }
@@ -107,7 +150,7 @@ fn phase_verb(name: &str) -> Option<&'static str> {
 pub fn print_help() {
     println!(
         "pomolotl {} — Pomodoro timer\n\n\
-         Usage: pomolotl [OPTION]\n\n\
+         Usage: pomolotl [OPTION | pomolotl://ACTION]\n\n\
          Options:\n\
          \x20 --show                    Show the main window\n\
          \x20 --toggle-window           Show / hide the main window\n\
@@ -117,6 +160,9 @@ pub fn print_help() {
          \x20 --skip                    Skip to the next phase\n\
          \x20 --reset                   Restart the current phase\n\
          \x20 --phase <focus|short|long>  Switch to a specific phase\n\
+         \x20 --label <text>            Set the active session label\n\
+         \x20 --meta <text>             Set opaque session metadata\n\
+         \x20 --clear-label             Clear the active label and metadata\n\
          \x20 --mini                    Show / hide the floating timer\n\
          \x20 --settings                Open the settings window\n\
          \x20 --status [--json]         Print current timer status and exit\n\
@@ -131,6 +177,9 @@ pub fn print_help() {
 
 /// What the running app should do for a request verb.
 pub fn command_for(verb: &str) -> Option<Command> {
+    if let Some(uri) = verb.strip_prefix("uri:") {
+        return crate::uri::parse(uri);
+    }
     Some(match verb {
         "show" => Command::ShowWindow,
         "toggle-window" => Command::ToggleWindow,
@@ -159,6 +208,10 @@ pub struct Status {
     pub total_secs: u64,
     pub formatted: String,
     pub sessions_today: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<String>,
     pub text: String,
     pub tooltip: String,
     pub class: &'static str,
@@ -174,6 +227,8 @@ impl Status {
             total_secs: 0,
             formatted: String::new(),
             sessions_today: 0,
+            label: None,
+            meta: None,
             text: String::new(),
             tooltip: "Pomolotl (stopped)".into(),
             class: "stopped",
@@ -216,10 +271,22 @@ impl Status {
             text: formatted.clone(),
             formatted,
             sessions_today,
+            label: None,
+            meta: None,
             tooltip,
             class,
             percentage,
         }
+    }
+
+    /// Attach active session context (`label` and `meta`), appending `label` to `tooltip`.
+    pub fn with_context(mut self, label: Option<&str>, meta: Option<&str>) -> Self {
+        if let Some(l) = label.filter(|s| !s.is_empty()) {
+            self.tooltip = format!("{}\n{l}", self.tooltip);
+            self.label = Some(l.to_owned());
+        }
+        self.meta = meta.filter(|s| !s.is_empty()).map(str::to_owned);
+        self
     }
 
     pub fn format_line(&self, json: bool) -> String {
@@ -386,20 +453,24 @@ fn send(verb: &str) -> std::io::Result<bool> {
     Ok(buf == ACK)
 }
 
-/// Read one `pomolotl:<verb>\n` request (at most 64 bytes, 500 ms).
+/// Read one `pomolotl:<verb>\n` request (at most `MAX_VERB_BYTES` bytes, 500 ms).
 fn read_verb(stream: &mut TcpStream) -> Option<String> {
     stream
         .set_read_timeout(Some(Duration::from_millis(500)))
         .ok()?;
-    let mut buf = Vec::with_capacity(64);
-    let mut chunk = [0u8; 64];
-    while !buf.contains(&b'\n') && buf.len() < 64 {
+    let mut buf = Vec::with_capacity(256);
+    let mut chunk = [0u8; 256];
+    while !buf.contains(&b'\n') && buf.len() < MAX_VERB_BYTES {
         match stream.read(&mut chunk) {
             Ok(0) | Err(_) => break,
-            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            Ok(n) => {
+                let take = n.min(MAX_VERB_BYTES - buf.len());
+                buf.extend_from_slice(&chunk[..take]);
+            }
         }
     }
-    let text = std::str::from_utf8(&buf).ok()?;
+    let end = buf.iter().position(|&b| b == b'\n').unwrap_or(buf.len());
+    let text = std::str::from_utf8(&buf[..end]).ok()?;
     text.trim().strip_prefix(PREFIX).map(str::to_owned)
 }
 
@@ -521,5 +592,52 @@ mod tests {
         assert_eq!(v["class"], "focus");
         assert_eq!(v["running"], true);
         assert_eq!(v["sessions_today"], 2);
+        assert!(v.get("label").is_none());
+
+        let with_ctx = running.with_context(Some("Direito"), Some("exam=1"));
+        assert!(with_ctx.tooltip.contains("Direito"));
+        let v_ctx: serde_json::Value = serde_json::from_str(&with_ctx.format_line(true)).unwrap();
+        assert_eq!(v_ctx["label"], "Direito");
+        assert_eq!(v_ctx["meta"], "exam=1");
+    }
+
+    #[test]
+    fn parses_uri_and_context_flags() {
+        let parse = |slice: &[&str]| parse_args(slice.iter().map(|s| (*s).to_owned()));
+        assert_eq!(
+            parse(&["pomolotl", "--label", "Math", "--meta", "id=1", "--start"]),
+            CliAction::Send("uri:pomolotl://start?label=Math&meta=id%3D1".into())
+        );
+        assert_eq!(
+            parse(&["pomolotl", "--clear-label"]),
+            CliAction::Send("uri:pomolotl://clear".into())
+        );
+        assert_eq!(
+            parse(&["pomolotl", "pomolotl://start?label=Study"]),
+            CliAction::Send("uri:pomolotl://start?label=Study".into())
+        );
+    }
+
+    #[test]
+    fn read_verb_accepts_long_uri_over_64_bytes() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let long_label = "x".repeat(120);
+        let long_meta = "y".repeat(250);
+        let verb = format!("uri:pomolotl://start?label={long_label}&meta={long_meta}");
+        assert!(verb.len() > 300);
+
+        let sent_verb = verb.clone();
+        let handle = std::thread::spawn(move || {
+            let mut client = TcpStream::connect(addr).unwrap();
+            client
+                .write_all(format!("{PREFIX}{sent_verb}\n").as_bytes())
+                .unwrap();
+        });
+
+        let (mut server, _) = listener.accept().unwrap();
+        let received = read_verb(&mut server).unwrap();
+        handle.join().unwrap();
+        assert_eq!(received, verb);
     }
 }

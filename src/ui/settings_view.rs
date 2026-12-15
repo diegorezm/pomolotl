@@ -1184,6 +1184,47 @@ fn behavior_page(ui: &mut Ui, f: &mut Form, config: &mut Config, cx: &mut Ctx) -
             }
         });
     });
+    let w = &mut config.webhook;
+    f.group(ui, t.grp_webhook, |ui, f| {
+        f.row(ui, t.webhook_url, t.webhook_url_hint, 260.0, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut w.url)
+                    .desired_width(250.0)
+                    .hint_text("https://..."),
+            );
+        });
+        f.row(ui, t.webhook_auth, t.webhook_auth_hint, 260.0, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut w.authorization)
+                    .password(true)
+                    .desired_width(250.0)
+                    .hint_text("Bearer ..."),
+            );
+        });
+        f.row(ui, t.webhook_events, t.webhook_events_hint, 280.0, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for ev in [
+                    "focus_start",
+                    "focus_end",
+                    "break_start",
+                    "break_end",
+                    "pause",
+                    "resume",
+                ] {
+                    let mut active = w.events.iter().any(|e| e.trim() == ev);
+                    if ui.checkbox(&mut active, ev).changed() {
+                        if active {
+                            if !w.events.iter().any(|e| e.trim() == ev) {
+                                w.events.push(ev.to_owned());
+                            }
+                        } else {
+                            w.events.retain(|e| e.trim() != ev);
+                        }
+                    }
+                }
+            });
+        });
+    });
     action
 }
 

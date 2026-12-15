@@ -138,19 +138,7 @@ pub fn finish_restart(path: &Path) -> Result<(), String> {
 }
 
 fn curl_command() -> ProcessCommand {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // Absolute path: never pick up a `curl.exe` from the working directory.
-        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-        let mut cmd = ProcessCommand::new(Path::new(&root).join(r"System32\curl.exe"));
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flash
-        cmd
-    }
-    #[cfg(not(windows))]
-    {
-        ProcessCommand::new("curl")
-    }
+    crate::system::curl_command()
 }
 
 /// Asks the OS's own `curl` (built into Windows 10+ and most Linux distros)

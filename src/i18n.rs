@@ -289,6 +289,16 @@ pub struct Strings {
     pub notify_next_short: &'static str,
     pub notify_next_long: &'static str,
     pub notify_started: &'static str,
+
+    // Session context & Webhook
+    pub clear_label: &'static str,
+    pub grp_webhook: &'static str,
+    pub webhook_url: &'static str,
+    pub webhook_url_hint: &'static str,
+    pub webhook_auth: &'static str,
+    pub webhook_auth_hint: &'static str,
+    pub webhook_events: &'static str,
+    pub webhook_events_hint: &'static str,
 }
 
 impl Strings {
@@ -498,6 +508,15 @@ pub static EN: Strings = Strings {
     notify_next_short: "Time for a short break ({min} min)",
     notify_next_long: "Time for a long break ({min} min)",
     notify_started: "already started",
+
+    clear_label: "Clear label",
+    grp_webhook: "Webhook",
+    webhook_url: "URL",
+    webhook_url_hint: "POST JSON on timer events (https:// or localhost)",
+    webhook_auth: "Authorization",
+    webhook_auth_hint: "Sent as the Authorization header (passed via stdin)",
+    webhook_events: "Events",
+    webhook_events_hint: "Which timer events trigger a POST request",
 };
 
 pub static PT_BR: Strings = Strings {
@@ -681,6 +700,15 @@ pub static PT_BR: Strings = Strings {
     notify_next_short: "Hora de uma pausa curta ({min} min)",
     notify_next_long: "Hora de uma pausa longa ({min} min)",
     notify_started: "já começou",
+
+    clear_label: "Limpar rótulo",
+    grp_webhook: "Webhook",
+    webhook_url: "URL",
+    webhook_url_hint: "Envia JSON via POST nos eventos do timer (https:// ou localhost)",
+    webhook_auth: "Authorization",
+    webhook_auth_hint: "Enviado no cabeçalho Authorization (via stdin)",
+    webhook_events: "Eventos",
+    webhook_events_hint: "Quais eventos do timer disparam a requisição POST",
 };
 
 #[cfg(test)]

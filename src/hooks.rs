@@ -42,12 +42,14 @@ impl HookEvent {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct HookContext {
     pub phase: Phase,
     pub next_phase: Option<Phase>,
     pub sessions_today: u32,
     pub duration_secs: u64,
+    pub label: Option<String>,
+    pub meta: Option<String>,
 }
 
 /// Run a single hook if configured. Does nothing when the hook string is empty.
@@ -60,9 +62,9 @@ pub fn run(hooks: &Hooks, event: HookEvent, ctx: HookContext) {
 pub fn run_many(hooks: &Hooks, items: &[(HookEvent, HookContext)]) {
     let queue: Vec<(HookEvent, String, HookContext)> = items
         .iter()
-        .filter_map(|&(event, ctx)| {
+        .filter_map(|(event, ctx)| {
             let cmd = event.command(hooks).trim();
-            (!cmd.is_empty()).then(|| (event, cmd.to_owned(), ctx))
+            (!cmd.is_empty()).then(|| (*event, cmd.to_owned(), ctx.clone()))
         })
         .collect();
     if queue.is_empty() {
@@ -70,14 +72,14 @@ pub fn run_many(hooks: &Hooks, items: &[(HookEvent, HookContext)]) {
     }
     std::thread::spawn(move || {
         for (event, cmd, ctx) in queue {
-            if let Err(e) = exec_hook(event, &cmd, ctx) {
+            if let Err(e) = exec_hook(event, &cmd, &ctx) {
                 eprintln!("pomolotl: hook {} failed: {e}", event.name());
             }
         }
     });
 }
 
-fn exec_hook(event: HookEvent, script: &str, ctx: HookContext) -> Result<(), String> {
+fn exec_hook(event: HookEvent, script: &str, ctx: &HookContext) -> Result<(), String> {
     let mut cmd = shell_command(script);
     cmd.env("POMOLOTL_EVENT", event.name())
         .env("POMOLOTL_PHASE", ctx.phase.slug())
@@ -87,6 +89,8 @@ fn exec_hook(event: HookEvent, script: &str, ctx: HookContext) -> Result<(), Str
         )
         .env("POMOLOTL_SESSIONS", ctx.sessions_today.to_string())
         .env("POMOLOTL_DURATION", ctx.duration_secs.to_string())
+        .env("POMOLOTL_LABEL", ctx.label.as_deref().unwrap_or(""))
+        .env("POMOLOTL_META", ctx.meta.as_deref().unwrap_or(""))
         .stdin(Stdio::null());
     let status = cmd.status().map_err(|e| e.to_string())?;
     if !status.success() {

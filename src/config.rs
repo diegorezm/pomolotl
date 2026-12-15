@@ -38,6 +38,7 @@ pub struct Config {
     pub mini: Mini,
     pub keys: Keys,
     pub hooks: Hooks,
+    pub webhook: Webhook,
     /// Used when `appearance.theme = "custom"`.
     pub custom_theme: Theme,
 }
@@ -328,6 +329,25 @@ pub struct Hooks {
     pub on_break_end: String,
     pub on_pause: String,
     pub on_resume: String,
+}
+
+/// Optional HTTP webhook called on timer events (`[webhook]` in `config.toml`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Webhook {
+    pub url: String,
+    pub authorization: String,
+    pub events: Vec<String>,
+}
+
+impl Default for Webhook {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            authorization: String::new(),
+            events: vec!["focus_end".into()],
+        }
+    }
 }
 
 /// Every file in the user's themes/ and characters/<id>/ folders with its

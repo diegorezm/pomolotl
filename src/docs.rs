@@ -51,8 +51,16 @@ const SECTIONS: &[(&str, [&str; 2], [&str; 2])] = &[
         "hooks",
         ["Hooks", "Hooks"],
         [
-            "Shell commands run on timer events (empty = disabled). Each command receives `POMOLOTL_EVENT`, `POMOLOTL_PHASE`, `POMOLOTL_NEXT_PHASE`, `POMOLOTL_SESSIONS` and `POMOLOTL_DURATION` in its environment.",
-            "Comandos de shell executados em eventos do timer (vazio = desligado). Cada comando recebe `POMOLOTL_EVENT`, `POMOLOTL_PHASE`, `POMOLOTL_NEXT_PHASE`, `POMOLOTL_SESSIONS` e `POMOLOTL_DURATION` nas variáveis de ambiente.",
+            "Shell commands run on timer events (empty = disabled). Each command receives `POMOLOTL_EVENT`, `POMOLOTL_PHASE`, `POMOLOTL_NEXT_PHASE`, `POMOLOTL_SESSIONS`, `POMOLOTL_DURATION`, `POMOLOTL_LABEL` and `POMOLOTL_META` in its environment.",
+            "Comandos de shell executados em eventos do timer (vazio = desligado). Cada comando recebe `POMOLOTL_EVENT`, `POMOLOTL_PHASE`, `POMOLOTL_NEXT_PHASE`, `POMOLOTL_SESSIONS`, `POMOLOTL_DURATION`, `POMOLOTL_LABEL` e `POMOLOTL_META` nas variáveis de ambiente.",
+        ],
+    ),
+    (
+        "webhook",
+        ["Webhook", "Webhook"],
+        [
+            "Optional HTTP POST webhook on timer events (empty `url` = disabled). Uses the OS `curl`; `authorization` is passed via stdin so it never leaks in process arguments.",
+            "Webhook HTTP POST opcional em eventos do timer (`url` vazia = desligado). Usa o `curl` do sistema; `authorization` é enviado via stdin para não vazar na lista de processos.",
         ],
     ),
     (
@@ -425,6 +433,27 @@ const SETTINGS: &[(&str, [&str; 2])] = &[
             "Comando para rodar quando um timer pausado volta a correr.",
         ],
     ),
+    (
+        "webhook.url",
+        [
+            "Destination URL (`https://…` or `http://localhost…`). Empty disables the webhook.",
+            "URL de destino (`https://…` ou `http://localhost…`). Vazio desliga o webhook.",
+        ],
+    ),
+    (
+        "webhook.authorization",
+        [
+            "Optional `Authorization` header value (e.g. `\"Bearer …\"`).",
+            "Valor opcional do cabeçalho `Authorization` (ex.: `\"Bearer …\"`).",
+        ],
+    ),
+    (
+        "webhook.events",
+        [
+            "Events that trigger a POST (`focus_start`, `focus_end`, `break_start`, `break_end`, `pause`, `resume`).",
+            "Eventos que disparam o POST (`focus_start`, `focus_end`, `break_start`, `break_end`, `pause`, `resume`).",
+        ],
+    ),
 ];
 
 /// Settings that aren't written until they have a value.
@@ -516,6 +545,27 @@ const FLAGS: &[(&str, [&str; 2])] = &[
         [
             "Switch to `focus`, `short` or `long`.",
             "Ir para `focus`, `short` ou `long`.",
+        ],
+    ),
+    (
+        "--label <text>",
+        [
+            "Set the active session label (shown in the UI, status JSON, hooks and webhook).",
+            "Definir o rótulo da sessão ativa (exibido na tela, JSON de status, hooks e webhook).",
+        ],
+    ),
+    (
+        "--meta <text>",
+        [
+            "Set opaque metadata forwarded to hooks, webhook and `--status --json`.",
+            "Definir metadados opacos repassados aos hooks, webhook e `--status --json`.",
+        ],
+    ),
+    (
+        "--clear-label",
+        [
+            "Clear the active session label and metadata.",
+            "Limpar o rótulo e os metadados da sessão ativa.",
         ],
     ),
     (

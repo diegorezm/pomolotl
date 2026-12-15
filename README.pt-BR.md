@@ -193,11 +193,16 @@ back = "Escape"
 
 [hooks]                          # comandos de shell em eventos do timer (vazio = desligado)
 on_focus_start = ""              # env: POMOLOTL_EVENT, POMOLOTL_PHASE, POMOLOTL_NEXT_PHASE,
-on_focus_end = ""                #      POMOLOTL_SESSIONS, POMOLOTL_DURATION
-on_break_start = ""
+on_focus_end = ""                #      POMOLOTL_SESSIONS, POMOLOTL_DURATION,
+on_break_start = ""              #      POMOLOTL_LABEL, POMOLOTL_META
 on_break_end = ""
 on_pause = ""
 on_resume = ""
+
+[webhook]                        # webhook HTTP POST opcional (url vazia = desligado)
+url = ""                         # https://... ou http://localhost...
+authorization = ""               # cabeçalho Authorization opcional (enviado via stdin)
+events = ["focus_end"]           # focus_start, focus_end, break_start, break_end, pause, resume
 
 [custom_theme]                   # usado quando theme = "custom"
 background = "#191724"
@@ -282,6 +287,8 @@ pública do GitHub (`api.github.com`) qual é o número da versão mais nova. Na
 uma requisição web comum (o GitHub vê seu endereço IP, veja a [declaração de privacidade do GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
 Ele nunca baixa nem instala nada sozinho (só baixa uma atualização se você clicar em atualizar). Para desligar: nos ajustes, com `check_updates = false` ou
 desmarcando *Procurar novas versões* no instalador do Windows.
+
+A integração opcional de `[webhook]` vem **desligada por padrão** (`url = ""`). Quando você configura uma URL, o Pomolotl envia eventos do timer apenas para o endereço que você informou.
 
 ## Compilar você mesmo
 

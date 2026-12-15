@@ -20,7 +20,7 @@ use crate::timer::{Phase, Timer, TimerEvent, format_remaining};
 use crate::tray::{Tray, TrayState};
 use crate::ui::{cozy_view, mini_view, settings_view, timer_view};
 use crate::updates::{self, UpdateResult};
-use crate::{sound, system};
+use crate::{sound, system, webhook};
 
 /// How often a running session is written to `state.toml` (crash safety).
 const STATE_SAVE_INTERVAL: Duration = Duration::from_secs(30);
@@ -89,6 +89,9 @@ pub struct PomolotlApp {
     window_visible: bool,
     /// Session progress + statistics (`state.toml`).
     app_state: State,
+    /// Active session label and opaque metadata (set via `pomolotl://` or CLI).
+    session_label: Option<String>,
+    session_meta: Option<String>,
     last_state_save: Instant,
     applied_language: Option<Language>,
     update_checker_started: bool,
@@ -121,26 +124,33 @@ impl PomolotlApp {
         }
         // Pick up where the last run left off (same day only).
         let app_state = State::load();
-        let mut timer = match app_state.todays_session() {
-            Some(s) => Timer::restore(
-                s.phase,
-                Duration::from_secs(s.elapsed_secs),
-                s.completed_focus,
-                &config.timer,
+        let (mut timer, session_label, session_meta) = match app_state.todays_session() {
+            Some(s) => (
+                Timer::restore(
+                    s.phase,
+                    Duration::from_secs(s.elapsed_secs),
+                    s.completed_focus,
+                    &config.timer,
+                ),
+                s.label.clone(),
+                s.meta.clone(),
             ),
-            None => Timer::new(&config.timer),
+            None => (Timer::new(&config.timer), None, None),
         };
         let now = Instant::now();
         if resume_running {
             timer.start(now);
         }
         let sessions_today = app_state.totals(state::today()).today.sessions;
-        let status_hub = StatusHub::new(Status::from_timer(
-            &timer,
-            now,
-            config.timer.duration(timer.phase()),
-            sessions_today,
-        ));
+        let status_hub = StatusHub::new(
+            Status::from_timer(
+                &timer,
+                now,
+                config.timer.duration(timer.phase()),
+                sessions_today,
+            )
+            .with_context(session_label.as_deref(), session_meta.as_deref()),
+        );
         if let Some(listener) = listener {
             instance::listen(
                 listener,
@@ -152,6 +162,8 @@ impl PomolotlApp {
         Config::watch(cc.egui_ctx.clone(), commands.0.clone());
         Self {
             app_state,
+            session_label,
+            session_meta,
             last_state_save: now,
             applied_language: None,
             update_checker_started: false,
@@ -206,6 +218,8 @@ impl PomolotlApp {
             phase: self.timer.phase(),
             elapsed_secs: self.timer.elapsed(now).as_secs(),
             completed_focus: self.timer.completed_focus(),
+            label: self.session_label.clone(),
+            meta: self.session_meta.clone(),
         });
         self.app_state.save();
         self.last_state_save = now;
@@ -234,6 +248,8 @@ impl PomolotlApp {
             next_phase,
             sessions_today: self.sessions_today(),
             duration_secs: self.config.timer.duration(phase).as_secs(),
+            label: self.session_label.clone(),
+            meta: self.session_meta.clone(),
         }
     }
 
@@ -252,7 +268,9 @@ impl PomolotlApp {
         } else {
             HookEvent::BreakStart
         };
-        hooks::run(&self.config.hooks, event, self.hook_context(phase, None));
+        let hctx = self.hook_context(phase, None);
+        hooks::run(&self.config.hooks, event, hctx.clone());
+        webhook::send(&self.config.webhook, event, hctx);
     }
 
     fn pause_timer(&mut self, now: Instant) {
@@ -262,11 +280,9 @@ impl PomolotlApp {
         let phase = self.timer.phase();
         self.timer.pause(now);
         self.save_state(now);
-        hooks::run(
-            &self.config.hooks,
-            HookEvent::Pause,
-            self.hook_context(phase, None),
-        );
+        let hctx = self.hook_context(phase, None);
+        hooks::run(&self.config.hooks, HookEvent::Pause, hctx.clone());
+        webhook::send(&self.config.webhook, HookEvent::Pause, hctx);
     }
 
     fn apply_timer_action(
@@ -288,6 +304,10 @@ impl PomolotlApp {
             Action::Reset => self.with_ring_anim(ctx, now, |t, c| t.reset(&c.timer)),
             Action::Skip => self.with_ring_anim(ctx, now, |t, c| t.skip(&c.timer)),
             Action::SwitchTo(p) => self.with_ring_anim(ctx, now, |t, c| t.switch_to(p, &c.timer)),
+            Action::ClearContext => {
+                self.session_label = None;
+                self.session_meta = None;
+            }
             Action::OpenSettings => return self.open_settings(ctx),
             Action::ToggleMini => return self.toggle_mini(),
         }
@@ -316,6 +336,7 @@ impl PomolotlApp {
             hook_events.push((start_hook, self.hook_context(next, None)));
         }
         hooks::run_many(&self.config.hooks, &hook_events);
+        webhook::send_many(&self.config.webhook, &hook_events);
         let s = &self.config.sound;
         if s.enabled {
             // Rising melody into a break, falling back into focus.
@@ -699,6 +720,35 @@ impl PomolotlApp {
                 Command::SwitchTo(p) => {
                     self.apply_timer_action(ctx, timer_view::Action::SwitchTo(p), now)
                 }
+                Command::SetContext {
+                    label,
+                    meta,
+                    start_focus,
+                } => {
+                    if label.is_some() || meta.is_some() {
+                        self.session_label = label;
+                        self.session_meta = meta;
+                    }
+                    if start_focus {
+                        if self.timer.phase() != Phase::Focus {
+                            self.with_ring_anim(ctx, now, |t, c| {
+                                t.switch_to(Phase::Focus, &c.timer);
+                            });
+                        }
+                        if !self.timer.is_running() {
+                            self.start_timer(now);
+                        } else {
+                            self.save_state(now);
+                        }
+                    } else {
+                        self.save_state(now);
+                    }
+                }
+                Command::ClearContext => {
+                    self.session_label = None;
+                    self.session_meta = None;
+                    self.save_state(now);
+                }
                 Command::ToggleMini => {
                     if self.mini_only {
                         self.close_mini_only(ctx, now);
@@ -898,7 +948,8 @@ impl PomolotlApp {
 
     fn sync_status(&self, now: Instant) {
         let total = self.config.timer.duration(self.timer.phase());
-        let status = Status::from_timer(&self.timer, now, total, self.sessions_today());
+        let status = Status::from_timer(&self.timer, now, total, self.sessions_today())
+            .with_context(self.session_label.as_deref(), self.session_meta.as_deref());
         self.status_hub.update(status);
     }
 
@@ -1132,6 +1183,7 @@ impl PomolotlApp {
                             theme,
                             character: self.characters.get(&self.config.appearance.character),
                             image: &mut self.mini_image,
+                            label: self.session_label.as_deref(),
                             now,
                         },
                     )
@@ -1239,6 +1291,7 @@ impl eframe::App for PomolotlApp {
                             theme: &theme,
                             character: self.characters.get(&self.config.appearance.character),
                             image: &mut self.mini_image,
+                            label: self.session_label.as_deref(),
                             now,
                         },
                     )
@@ -1289,12 +1342,19 @@ impl eframe::App for PomolotlApp {
                         anim: &self.ring,
                         character: self.characters.get(&self.config.appearance.character),
                         image: &mut self.character_image,
+                        label: self.session_label.as_deref(),
                         now,
                     },
                 ),
-                Layout::Classic => {
-                    timer_view::show(ui, &self.timer, &self.config, &theme, &self.ring, now)
-                }
+                Layout::Classic => timer_view::show(
+                    ui,
+                    &self.timer,
+                    &self.config,
+                    &theme,
+                    &self.ring,
+                    self.session_label.as_deref(),
+                    now,
+                ),
             };
             if let Some(a) = action {
                 self.apply_timer_action(&ctx, a, now);

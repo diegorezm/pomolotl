@@ -24,7 +24,7 @@ use crate::state::{self, Session, State};
 use crate::theme::Themes;
 use crate::timer::{Phase, Timer, TimerEvent, format_remaining};
 use crate::tray::{Tray, TrayState};
-use crate::{sound, system};
+use crate::{sound, system, webhook};
 
 const STATE_SAVE_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -82,14 +82,18 @@ pub fn run(
     let mut tray = Tray::new_with_wake(Arc::clone(&noop_wake), tx.clone())?;
     let mut themes = Themes::load();
     let mut app_state = State::load();
-    let mut timer = match app_state.todays_session() {
-        Some(s) => Timer::restore(
-            s.phase,
-            Duration::from_secs(s.elapsed_secs),
-            s.completed_focus,
-            &config.timer,
+    let (mut timer, mut session_label, mut session_meta) = match app_state.todays_session() {
+        Some(s) => (
+            Timer::restore(
+                s.phase,
+                Duration::from_secs(s.elapsed_secs),
+                s.completed_focus,
+                &config.timer,
+            ),
+            s.label.clone(),
+            s.meta.clone(),
         ),
-        None => Timer::new(&config.timer),
+        None => (Timer::new(&config.timer), None, None),
     };
     let now = Instant::now();
     if resume_running {
@@ -97,12 +101,15 @@ pub fn run(
     }
 
     let sessions_today = app_state.totals(state::today()).today.sessions;
-    let status_hub = StatusHub::new(Status::from_timer(
-        &timer,
-        now,
-        config.timer.duration(timer.phase()),
-        sessions_today,
-    ));
+    let status_hub = StatusHub::new(
+        Status::from_timer(
+            &timer,
+            now,
+            config.timer.duration(timer.phase()),
+            sessions_today,
+        )
+        .with_context(session_label.as_deref(), session_meta.as_deref()),
+    );
 
     if let Some(cmd) = initial_command {
         let _ = tx.send(cmd);
@@ -132,6 +139,8 @@ pub fn run(
                 &mut config,
                 &mut themes,
                 &mut app_state,
+                &mut session_label,
+                &mut session_meta,
                 &mut timer,
                 &mut tray,
                 &mut applied_language,
@@ -141,7 +150,7 @@ pub fn run(
             ) {
                 Control::Continue => {}
                 Control::ReopenGui(flag) => {
-                    save_state(&mut app_state, &timer, now);
+                    save_state(&mut app_state, &timer, &session_label, &session_meta, now);
                     let running = timer.is_running();
                     drop(ticker);
                     drop(tray);
@@ -150,14 +159,14 @@ pub fn run(
                 Control::OpenMiniOnly => {
                     config.mini.enabled = true;
                     let _ = config.save();
-                    save_state(&mut app_state, &timer, now);
+                    save_state(&mut app_state, &timer, &session_label, &session_meta, now);
                     let running = timer.is_running();
                     drop(ticker);
                     drop(tray);
                     reopen_gui("--mini-only", running);
                 }
                 Control::Quit => {
-                    save_state(&mut app_state, &timer, now);
+                    save_state(&mut app_state, &timer, &session_label, &session_meta, now);
                     drop(ticker);
                     drop(tray);
                     std::process::exit(0);
@@ -173,7 +182,7 @@ pub fn run(
                 let minutes = config.timer.focus_minutes.max(1);
                 app_state.record_focus(state::today(), minutes);
             }
-            save_state(&mut app_state, &timer, now);
+            save_state(&mut app_state, &timer, &session_label, &session_meta, now);
             last_state_save = now;
 
             let sessions = app_state.totals(state::today()).today.sessions;
@@ -189,6 +198,8 @@ pub fn run(
                     next_phase: Some(next),
                     sessions_today: sessions,
                     duration_secs: config.timer.duration(finished).as_secs(),
+                    label: session_label.clone(),
+                    meta: session_meta.clone(),
                 },
             )];
             if timer.is_running() {
@@ -204,10 +215,13 @@ pub fn run(
                         next_phase: None,
                         sessions_today: sessions,
                         duration_secs: config.timer.duration(next).as_secs(),
+                        label: session_label.clone(),
+                        meta: session_meta.clone(),
                     },
                 ));
             }
             hooks::run_many(&config.hooks, &hook_events);
+            webhook::send_many(&config.webhook, &hook_events);
 
             let s = &config.sound;
             if s.enabled {
@@ -230,19 +244,17 @@ pub fn run(
         ticker.set(s.enabled && s.ticking && focusing, s.ticking_volume);
 
         if timer.is_running() && now.duration_since(last_state_save) >= STATE_SAVE_INTERVAL {
-            save_state(&mut app_state, &timer, now);
+            save_state(&mut app_state, &timer, &session_label, &session_meta, now);
             last_state_save = now;
         }
 
         // Refresh tray + live status hub for `--status` / `--watch`.
         let phase = timer.phase();
         let sessions = app_state.totals(state::today()).today.sessions;
-        status_hub.update(Status::from_timer(
-            &timer,
-            now,
-            config.timer.duration(phase),
-            sessions,
-        ));
+        status_hub.update(
+            Status::from_timer(&timer, now, config.timer.duration(phase), sessions)
+                .with_context(session_label.as_deref(), session_meta.as_deref()),
+        );
         tray.update(build_tray_state(&timer, &config, &themes, now));
 
         // Sleep until the next displayed second (running) or indefinitely (paused = 0% CPU).
@@ -282,6 +294,8 @@ fn handle_command(
     config: &mut Config,
     themes: &mut Themes,
     app_state: &mut State,
+    session_label: &mut Option<String>,
+    session_meta: &mut Option<String>,
     timer: &mut Timer,
     tray: &mut Tray,
     applied_language: &mut Language,
@@ -296,24 +310,51 @@ fn handle_command(
         Command::Quit => return Control::Quit,
         Command::ToggleTimer => {
             if timer.is_running() {
-                pause_timer(timer, config, app_state, now);
+                pause_timer(timer, config, app_state, session_label, session_meta, now);
             } else {
-                start_timer(timer, config, app_state, now);
+                start_timer(timer, config, app_state, session_label, session_meta, now);
             }
         }
-        Command::Start => start_timer(timer, config, app_state, now),
-        Command::Pause => pause_timer(timer, config, app_state, now),
+        Command::Start => start_timer(timer, config, app_state, session_label, session_meta, now),
+        Command::Pause => pause_timer(timer, config, app_state, session_label, session_meta, now),
         Command::Skip => {
             timer.skip(&config.timer);
-            save_state(app_state, timer, now);
+            save_state(app_state, timer, session_label, session_meta, now);
         }
         Command::Reset => {
             timer.reset(&config.timer);
-            save_state(app_state, timer, now);
+            save_state(app_state, timer, session_label, session_meta, now);
         }
         Command::SwitchTo(p) => {
             timer.switch_to(p, &config.timer);
-            save_state(app_state, timer, now);
+            save_state(app_state, timer, session_label, session_meta, now);
+        }
+        Command::SetContext {
+            label,
+            meta,
+            start_focus,
+        } => {
+            if label.is_some() || meta.is_some() {
+                *session_label = label;
+                *session_meta = meta;
+            }
+            if start_focus {
+                if timer.phase() != Phase::Focus {
+                    timer.switch_to(Phase::Focus, &config.timer);
+                }
+                if !timer.is_running() {
+                    start_timer(timer, config, app_state, session_label, session_meta, now);
+                } else {
+                    save_state(app_state, timer, session_label, session_meta, now);
+                }
+            } else {
+                save_state(app_state, timer, session_label, session_meta, now);
+            }
+        }
+        Command::ClearContext => {
+            *session_label = None;
+            *session_meta = None;
+            save_state(app_state, timer, session_label, session_meta, now);
         }
         Command::ReloadConfig => {
             if let Ok(new_cfg) = Config::read() {
@@ -342,14 +383,21 @@ fn handle_command(
     Control::Continue
 }
 
-fn start_timer(timer: &mut Timer, config: &Config, app_state: &mut State, now: Instant) {
+fn start_timer(
+    timer: &mut Timer,
+    config: &Config,
+    app_state: &mut State,
+    session_label: &Option<String>,
+    session_meta: &Option<String>,
+    now: Instant,
+) {
     if timer.is_running() {
         return;
     }
     let was_pristine = timer.is_pristine();
     let phase = timer.phase();
     timer.start(now);
-    save_state(app_state, timer, now);
+    save_state(app_state, timer, session_label, session_meta, now);
     let event = if !was_pristine {
         HookEvent::Resume
     } else if phase == Phase::Focus {
@@ -357,43 +405,58 @@ fn start_timer(timer: &mut Timer, config: &Config, app_state: &mut State, now: I
     } else {
         HookEvent::BreakStart
     };
-    hooks::run(
-        &config.hooks,
-        event,
-        HookContext {
-            phase,
-            next_phase: None,
-            sessions_today: app_state.totals(state::today()).today.sessions,
-            duration_secs: config.timer.duration(phase).as_secs(),
-        },
-    );
+    let hctx = HookContext {
+        phase,
+        next_phase: None,
+        sessions_today: app_state.totals(state::today()).today.sessions,
+        duration_secs: config.timer.duration(phase).as_secs(),
+        label: session_label.clone(),
+        meta: session_meta.clone(),
+    };
+    hooks::run(&config.hooks, event, hctx.clone());
+    webhook::send(&config.webhook, event, hctx);
 }
 
-fn pause_timer(timer: &mut Timer, config: &Config, app_state: &mut State, now: Instant) {
+fn pause_timer(
+    timer: &mut Timer,
+    config: &Config,
+    app_state: &mut State,
+    session_label: &Option<String>,
+    session_meta: &Option<String>,
+    now: Instant,
+) {
     if !timer.is_running() {
         return;
     }
     let phase = timer.phase();
     timer.pause(now);
-    save_state(app_state, timer, now);
-    hooks::run(
-        &config.hooks,
-        HookEvent::Pause,
-        HookContext {
-            phase,
-            next_phase: None,
-            sessions_today: app_state.totals(state::today()).today.sessions,
-            duration_secs: config.timer.duration(phase).as_secs(),
-        },
-    );
+    save_state(app_state, timer, session_label, session_meta, now);
+    let hctx = HookContext {
+        phase,
+        next_phase: None,
+        sessions_today: app_state.totals(state::today()).today.sessions,
+        duration_secs: config.timer.duration(phase).as_secs(),
+        label: session_label.clone(),
+        meta: session_meta.clone(),
+    };
+    hooks::run(&config.hooks, HookEvent::Pause, hctx.clone());
+    webhook::send(&config.webhook, HookEvent::Pause, hctx);
 }
 
-fn save_state(app_state: &mut State, timer: &Timer, now: Instant) {
+fn save_state(
+    app_state: &mut State,
+    timer: &Timer,
+    session_label: &Option<String>,
+    session_meta: &Option<String>,
+    now: Instant,
+) {
     app_state.session = Some(Session {
         day: state::today(),
         phase: timer.phase(),
         elapsed_secs: timer.elapsed(now).as_secs(),
         completed_focus: timer.completed_focus(),
+        label: session_label.clone(),
+        meta: session_meta.clone(),
     });
     app_state.save();
 }

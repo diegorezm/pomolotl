@@ -151,6 +151,24 @@ pub fn notify_finished(finished: Phase, next: Phase, next_started: bool, setting
     });
 }
 
+/// Build a `curl` command using the OS's built-in `curl` binary.
+pub fn curl_command() -> std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Absolute path: never pick up a `curl.exe` from the working directory.
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let mut cmd =
+            std::process::Command::new(std::path::Path::new(&root).join(r"System32\curl.exe"));
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flash
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("curl")
+    }
+}
+
 /// Open a file or folder with the OS default app.
 pub fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     #[cfg(windows)]

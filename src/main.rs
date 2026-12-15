@@ -20,6 +20,8 @@ mod timer;
 mod tray;
 mod ui;
 mod updates;
+mod uri;
+mod webhook;
 
 use std::cell::RefCell;
 use std::net::TcpListener;

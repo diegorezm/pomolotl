@@ -242,7 +242,7 @@ character = "capybara"</code></pre>
 </div>
 <div class="ref" id="sec-hooks">
 <h3><code>[hooks]</code> <span class="en">Hooks</span><span class="pt" lang="pt-BR">Hooks</span></h3>
-<p><span class="en">Shell commands run on timer events (empty = disabled). Each command receives <code>POMOLOTL_EVENT</code>, <code>POMOLOTL_PHASE</code>, <code>POMOLOTL_NEXT_PHASE</code>, <code>POMOLOTL_SESSIONS</code> and <code>POMOLOTL_DURATION</code> in its environment.</span><span class="pt" lang="pt-BR">Comandos de shell executados em eventos do timer (vazio = desligado). Cada comando recebe <code>POMOLOTL_EVENT</code>, <code>POMOLOTL_PHASE</code>, <code>POMOLOTL_NEXT_PHASE</code>, <code>POMOLOTL_SESSIONS</code> e <code>POMOLOTL_DURATION</code> nas variáveis de ambiente.</span></p>
+<p><span class="en">Shell commands run on timer events (empty = disabled). Each command receives <code>POMOLOTL_EVENT</code>, <code>POMOLOTL_PHASE</code>, <code>POMOLOTL_NEXT_PHASE</code>, <code>POMOLOTL_SESSIONS</code>, <code>POMOLOTL_DURATION</code>, <code>POMOLOTL_LABEL</code> and <code>POMOLOTL_META</code> in its environment.</span><span class="pt" lang="pt-BR">Comandos de shell executados em eventos do timer (vazio = desligado). Cada comando recebe <code>POMOLOTL_EVENT</code>, <code>POMOLOTL_PHASE</code>, <code>POMOLOTL_NEXT_PHASE</code>, <code>POMOLOTL_SESSIONS</code>, <code>POMOLOTL_DURATION</code>, <code>POMOLOTL_LABEL</code> e <code>POMOLOTL_META</code> nas variáveis de ambiente.</span></p>
 <dl>
 <div id="hooks.on_focus_start"><dt><code>on_focus_start = &quot;&quot;</code></dt><dd><span class="en">Command to run when a focus session starts.</span><span class="pt" lang="pt-BR">Comando para rodar quando uma sessão de foco começa.</span></dd></div>
 <div id="hooks.on_focus_end"><dt><code>on_focus_end = &quot;&quot;</code></dt><dd><span class="en">Command to run when a focus session finishes.</span><span class="pt" lang="pt-BR">Comando para rodar quando uma sessão de foco termina.</span></dd></div>
@@ -250,6 +250,15 @@ character = "capybara"</code></pre>
 <div id="hooks.on_break_end"><dt><code>on_break_end = &quot;&quot;</code></dt><dd><span class="en">Command to run when a break finishes.</span><span class="pt" lang="pt-BR">Comando para rodar quando uma pausa termina.</span></dd></div>
 <div id="hooks.on_pause"><dt><code>on_pause = &quot;&quot;</code></dt><dd><span class="en">Command to run when the timer is paused.</span><span class="pt" lang="pt-BR">Comando para rodar quando o timer é pausado.</span></dd></div>
 <div id="hooks.on_resume"><dt><code>on_resume = &quot;&quot;</code></dt><dd><span class="en">Command to run when a paused timer resumes.</span><span class="pt" lang="pt-BR">Comando para rodar quando um timer pausado volta a correr.</span></dd></div>
+</dl>
+</div>
+<div class="ref" id="sec-webhook">
+<h3><code>[webhook]</code> <span class="en">Webhook</span><span class="pt" lang="pt-BR">Webhook</span></h3>
+<p><span class="en">Optional HTTP POST webhook on timer events (empty <code>url</code> = disabled). Uses the OS <code>curl</code>; <code>authorization</code> is passed via stdin so it never leaks in process arguments.</span><span class="pt" lang="pt-BR">Webhook HTTP POST opcional em eventos do timer (<code>url</code> vazia = desligado). Usa o <code>curl</code> do sistema; <code>authorization</code> é enviado via stdin para não vazar na lista de processos.</span></p>
+<dl>
+<div id="webhook.url"><dt><code>url = &quot;&quot;</code></dt><dd><span class="en">Destination URL (<code>https://…</code> or <code>http://localhost…</code>). Empty disables the webhook.</span><span class="pt" lang="pt-BR">URL de destino (<code>https://…</code> ou <code>http://localhost…</code>). Vazio desliga o webhook.</span></dd></div>
+<div id="webhook.authorization"><dt><code>authorization = &quot;&quot;</code></dt><dd><span class="en">Optional <code>Authorization</code> header value (e.g. <code>&quot;Bearer …&quot;</code>).</span><span class="pt" lang="pt-BR">Valor opcional do cabeçalho <code>Authorization</code> (ex.: <code>&quot;Bearer …&quot;</code>).</span></dd></div>
+<div id="webhook.events"><dt><code>events = [&quot;focus_end&quot;]</code></dt><dd><span class="en">Events that trigger a POST (<code>focus_start</code>, <code>focus_end</code>, <code>break_start</code>, <code>break_end</code>, <code>pause</code>, <code>resume</code>).</span><span class="pt" lang="pt-BR">Eventos que disparam o POST (<code>focus_start</code>, <code>focus_end</code>, <code>break_start</code>, <code>break_end</code>, <code>pause</code>, <code>resume</code>).</span></dd></div>
 </dl>
 </div>
 <div class="ref" id="sec-custom_theme">
@@ -295,6 +304,9 @@ character = "capybara"</code></pre>
 <div><dt><code>pomolotl --skip</code></dt><dd><span class="en">Skip to the next phase.</span><span class="pt" lang="pt-BR">Pular para a próxima fase.</span></dd></div>
 <div><dt><code>pomolotl --reset</code></dt><dd><span class="en">Restart the current phase.</span><span class="pt" lang="pt-BR">Reiniciar a fase atual.</span></dd></div>
 <div><dt><code>pomolotl --phase &lt;phase&gt;</code></dt><dd><span class="en">Switch to <code>focus</code>, <code>short</code> or <code>long</code>.</span><span class="pt" lang="pt-BR">Ir para <code>focus</code>, <code>short</code> ou <code>long</code>.</span></dd></div>
+<div><dt><code>pomolotl --label &lt;text&gt;</code></dt><dd><span class="en">Set the active session label (shown in the UI, status JSON, hooks and webhook).</span><span class="pt" lang="pt-BR">Definir o rótulo da sessão ativa (exibido na tela, JSON de status, hooks e webhook).</span></dd></div>
+<div><dt><code>pomolotl --meta &lt;text&gt;</code></dt><dd><span class="en">Set opaque metadata forwarded to hooks, webhook and <code>pomolotl --status --json</code>.</span><span class="pt" lang="pt-BR">Definir metadados opacos repassados aos hooks, webhook e <code>pomolotl --status --json</code>.</span></dd></div>
+<div><dt><code>pomolotl --clear-label</code></dt><dd><span class="en">Clear the active session label and metadata.</span><span class="pt" lang="pt-BR">Limpar o rótulo e os metadados da sessão ativa.</span></dd></div>
 <div><dt><code>pomolotl --mini</code></dt><dd><span class="en">Show / hide the floating timer.</span><span class="pt" lang="pt-BR">Mostrar / esconder o timer flutuante.</span></dd></div>
 <div><dt><code>pomolotl --settings</code></dt><dd><span class="en">Open the settings window.</span><span class="pt" lang="pt-BR">Abrir a janela de ajustes.</span></dd></div>
 <div><dt><code>pomolotl --status [--json]</code></dt><dd><span class="en">Print current status and exit (JSON output is Waybar-compatible).</span><span class="pt" lang="pt-BR">Mostrar o estado atual e sair (a saída JSON funciona direto no Waybar).</span></dd></div>
@@ -313,6 +325,16 @@ character = "capybara"</code></pre>
           <li><b>Linux (GNOME):</b> Configurações → Teclado → Atalhos personalizados, comando <code>pomolotl --toggle</code>.</li>
           <li><b>macOS:</b> no app Atalhos, uma ação <i>Executar Script de Shell</i> com <code>/Applications/Pomolotl.app/Contents/MacOS/pomolotl --toggle</code>.</li>
         </ul>
+      </section>
+
+      <section id="integrations">
+        <h2 class="display"><span class="en">Webhooks &amp; URL scheme</span><span class="pt">Webhooks e links</span></h2>
+        <p class="en">External tools (such as study planners like <b>Icle</b>) can launch a labeled focus session via <code>pomolotl://start?label=...&amp;meta=...</code> and receive finished sessions back through <a href="#sec-webhook"><code>[webhook]</code></a>.</p>
+        <p class="pt">Ferramentas externas (como organizadores de estudo como o <b>Icle</b>) podem iniciar uma sessão rotulada via <code>pomolotl://start?label=...&amp;meta=...</code> e receber as sessões concluídas pelo <a href="#sec-webhook"><code>[webhook]</code></a>.</p>
+        <pre class="card"><code>[webhook]
+url = "https://seu-servidor.exemplo/api/timer/completions"
+authorization = "Bearer icle_tmr_..."
+events = ["focus_end"]</code></pre>
       </section>
 
       <section id="themes">
@@ -364,6 +386,7 @@ long_break = &quot;#c4a7e7&quot;</code></pre>
 <div class="theme" style="background:#2e3440;color:#eceff4"><b>Nord</b><small style="color:#a3acbb"><span class="en">dark</span><span class="pt" lang="pt-BR">escuro</span></small><i style="background:#bf616a"></i><i style="background:#a3be8c"></i><i style="background:#88c0d0"></i></div>
 <div class="theme" style="background:#191724;color:#e0def4"><b>Rosé Pine</b><small style="color:#908caa"><span class="en">dark</span><span class="pt" lang="pt-BR">escuro</span></small><i style="background:#eb6f92"></i><i style="background:#9ccfd8"></i><i style="background:#c4a7e7"></i></div>
 <div class="theme" style="background:#1a1b26;color:#c0caf5"><b>Tokyo Night</b><small style="color:#9aa5ce"><span class="en">dark</span><span class="pt" lang="pt-BR">escuro</span></small><i style="background:#f7768e"></i><i style="background:#9ece6a"></i><i style="background:#7aa2f7"></i></div>
+<div class="theme" style="background:#f1e3cc;color:#5b3b33"><b>Icle</b><small style="color:#6f5246"><span class="en">light</span><span class="pt" lang="pt-BR">claro</span></small><i style="background:#c9797a"></i><i style="background:#5f9aa0"></i><i style="background:#8aa776"></i></div>
 <div class="theme" style="background:#eff1f5;color:#4c4f69"><b>Latte</b><small style="color:#6c6f85"><span class="en">light</span><span class="pt" lang="pt-BR">claro</span></small><i style="background:#d20f39"></i><i style="background:#40a02b"></i><i style="background:#1e66f5"></i></div>
 <div class="theme" style="background:#f7f5f0;color:#2b2b2b"><b>Paper</b><small style="color:#7a7468"><span class="en">light</span><span class="pt" lang="pt-BR">claro</span></small><i style="background:#e4572e"></i><i style="background:#2a9d8f"></i><i style="background:#6c63ff"></i></div>
 </div>

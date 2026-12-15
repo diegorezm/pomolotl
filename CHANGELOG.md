@@ -3,6 +3,25 @@
 All notable changes to Pomolotl. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-15
+
+### Added
+- **Built-in `Icle` theme** (`themes/icle.toml`) using the warm Pergaminho palette.
+- **Session context (`label` & `meta`):**
+  - New CLI flags `--label <text>`, `--meta <text>`, and `--clear-label` (combinable with `--start`).
+  - Persisted in `state.toml` across restarts and Wayland GUI/daemon transitions.
+  - Displayed subtly in the main views (with a clear `×` button) and floating mini timer, included
+    in `--status`/`--watch` JSON & tooltips (Waybar), and exported to shell hooks as
+    `POMOLOTL_LABEL` and `POMOLOTL_META`.
+- **`pomolotl://` URL scheme:**
+  - Supports `start`, `set`, `clear`, `toggle`, `pause`, `skip`, `reset`, and `show` with optional
+    `label` and `meta` query parameters.
+  - Registered in Linux desktop entry (`Exec=pomolotl %u`, `MimeType=x-scheme-handler/pomolotl;`)
+    and Windows per-user installer (`HKCU\Software\Classes\pomolotl`).
+- **Generic `[webhook]` integration** (`url`, `authorization`, `events = ["focus_end"]` in
+  `config.toml` and Settings): sends JSON event payloads on a background thread via the OS's
+  `curl` (passing `Authorization` over stdin `--config -` so tokens never appear in process lists).
+
 ## [1.1.2] - 2026-12-09
 
 ### Fixed

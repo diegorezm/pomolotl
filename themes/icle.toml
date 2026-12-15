@@ -1,0 +1,8 @@
+name = "Icle"
+background = "#f1e3cc"
+surface = "#e7d5b8"
+text = "#5b3b33"
+muted = "#6f5246"
+focus = "#c9797a"
+short_break = "#5f9aa0"
+long_break = "#8aa776"

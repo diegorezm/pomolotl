@@ -193,11 +193,16 @@ back = "Escape"
 
 [hooks]                          # shell commands on timer events (empty = disabled)
 on_focus_start = ""              # env: POMOLOTL_EVENT, POMOLOTL_PHASE, POMOLOTL_NEXT_PHASE,
-on_focus_end = ""                #      POMOLOTL_SESSIONS, POMOLOTL_DURATION
-on_break_start = ""
+on_focus_end = ""                #      POMOLOTL_SESSIONS, POMOLOTL_DURATION,
+on_break_start = ""              #      POMOLOTL_LABEL, POMOLOTL_META
 on_break_end = ""
 on_pause = ""
 on_resume = ""
+
+[webhook]                        # optional HTTP POST webhook (empty url = disabled)
+url = ""                         # https://... or http://localhost...
+authorization = ""               # optional Authorization header (passed via stdin)
+events = ["focus_end"]           # focus_start, focus_end, break_start, break_end, pause, resume
 
 [custom_theme]                   # used when theme = "custom"
 background = "#191724"
@@ -281,6 +286,8 @@ The only network request is the **update check**: once a day Pomolotl asks GitHu
 request (GitHub sees your IP address, see [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
 It never downloads or installs anything by itself (updates are only downloaded if you click update). Turn it off in the settings, with
 `check_updates = false`, or by unchecking *Check for new versions* in the Windows installer.
+
+The optional `[webhook]` integration is **off by default** (`url = ""`). When you configure a URL, Pomolotl only sends timer event payloads to that URL.
 
 ## Build it yourself
 

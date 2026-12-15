@@ -74,6 +74,9 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM pomolotl.exe"; Flags: runhid
 ; Created by the app at runtime; only removed here on uninstall.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "pomolotl"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\pomolotl.timer"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\pomolotl"; ValueType: string; ValueName: ""; ValueData: "URL:Pomolotl Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\pomolotl"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\pomolotl\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\pomolotl.exe"" ""%1"""; Flags: uninsdeletekey
 
 [Code]
 // Stop a running pomolotl (it may be hidden in the tray) so its .exe can be replaced.

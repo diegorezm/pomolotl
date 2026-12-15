@@ -32,6 +32,7 @@ pub struct Inputs<'a> {
     pub theme: &'a Theme,
     pub character: Option<&'a Character>,
     pub image: &'a mut CharacterImage,
+    pub label: Option<&'a str>,
     pub now: Instant,
 }
 
@@ -42,6 +43,7 @@ pub fn show(ui: &mut Ui, input: Inputs<'_>) -> Option<Action> {
         theme,
         character,
         image,
+        label: ctx_label,
         now,
     } = input;
     let mut action = None;
@@ -153,7 +155,10 @@ pub fn show(ui: &mut Ui, input: Inputs<'_>) -> Option<Action> {
         time_color.gamma_multiply(fade),
     );
     if show_label {
-        let label = if paused {
+        let font = egui::FontId::proportional(label_size);
+        let label = if let Some(ctx_label) = ctx_label {
+            widgets::truncate_to_width(ui, ctx_label, &font, text_area.width().max(24.0)).0
+        } else if paused {
             format!("{} {}", t.phase(timer.phase()), t.paused)
         } else {
             t.phase(timer.phase()).to_owned()
@@ -162,7 +167,7 @@ pub fn show(ui: &mut Ui, input: Inputs<'_>) -> Option<Action> {
             pos2(text_area.center().x, top + time_size * 1.02),
             Align2::CENTER_TOP,
             label,
-            egui::FontId::proportional(label_size),
+            font,
             accent.gamma_multiply(fade),
         );
     }

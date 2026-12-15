@@ -25,6 +25,10 @@ pub struct Session {
     pub phase: Phase,
     pub elapsed_secs: u64,
     pub completed_focus: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,12 +166,29 @@ mod tests {
                 phase: Phase::ShortBreak,
                 elapsed_secs: 90,
                 completed_focus: 3,
+                label: Some("Direito Constitucional".into()),
+                meta: Some("exam=1&subject=2".into()),
             }),
             ..Default::default()
         };
         st.record_focus(day("2026-11-07"), 25);
         let text = toml::to_string_pretty(&st).unwrap();
         assert_eq!(toml::from_str::<State>(&text).unwrap(), st);
+    }
+
+    #[test]
+    fn loads_legacy_session_without_context() {
+        let toml = r#"
+[session]
+day = "2026-11-07"
+phase = "focus"
+elapsed_secs = 120
+completed_focus = 1
+"#;
+        let st: State = toml::from_str(toml).unwrap();
+        let session = st.session.unwrap();
+        assert_eq!(session.label, None);
+        assert_eq!(session.meta, None);
     }
 
     #[test]
